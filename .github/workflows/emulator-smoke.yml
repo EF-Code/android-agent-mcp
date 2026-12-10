@@ -1,0 +1,62 @@
+name: Emulator smoke
+
+on:
+  push:
+    branches: [test/emulator-smoke]
+
+permissions:
+  contents: read
+
+jobs:
+  packed-mcp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install and build packed MCP binary
+        run: npm ci && npm run build
+      - name: Build signed local fixture APK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sdk="${ANDROID_HOME:?}"
+          tools="$sdk/build-tools/35.0.0"
+          jar="$sdk/platforms/android-35/android.jar"
+          if [[ ! -f "$jar" || ! -x "$tools/d8" ]]; then
+            sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          fi
+          out="$RUNNER_TEMP/android-agent-fixture"
+          fixture="tests/fixtures/emulator"
+          mkdir -p "$out/classes" "$out/dex"
+          javac --release 8 -classpath "$jar" -d "$out/classes" "$fixture/MainActivity.java"
+          "$tools/d8" --lib "$jar" --min-api 26 --output "$out/dex" "$out/classes/me/efcode/mcpfixture/MainActivity.class"
+          "$tools/aapt2" link -I "$jar" --manifest "$fixture/AndroidManifest.xml" -o "$out/unsigned.apk"
+          zip -q -j "$out/unsigned.apk" "$out/dex/classes.dex"
+          "$tools/zipalign" -f 4 "$out/unsigned.apk" "$out/aligned.apk"
+          keytool -genkeypair -keystore "$out/fixture.p12" -storetype PKCS12 -storepass android -keypass android -alias fixture -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Ephemeral CI fixture'
+          "$tools/apksigner" sign --ks "$out/fixture.p12" --ks-pass pass:android --out "$out/fixture.apk" "$out/aligned.apk"
+          "$tools/apksigner" verify "$out/fixture.apk"
+      - name: Enable KVM on the disposable hosted runner
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Boot AOSP and exercise the packed MCP over stdio
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: adb install "$RUNNER_TEMP/android-agent-fixture/fixture.apk" && mkdir -p "$RUNNER_TEMP/packed" && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/packed" && npm install --prefix "$RUNNER_TEMP/packed" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/packed/*.tgz && MCP_EMULATOR_BIN="$RUNNER_TEMP/packed/node_modules/android-agent-mcp/dist/index.js" node --test tests/fixtures/emulator/packed-mcp.test.mjs
