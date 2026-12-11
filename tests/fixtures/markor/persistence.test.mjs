@@ -109,7 +109,7 @@ test(
         );
         const emulatorNotice = snapshot.nodes.find(
           (n) =>
-            n.resourceId === 'android:id/ok' &&
+            ['android:id/ok', 'com.android.systemui:id/ok'].includes(n.resourceId) &&
             n.text === 'Got it' &&
             n.flags.enabled &&
             n.flags.clickable,
@@ -118,7 +118,7 @@ test(
           // Acknowledge the OS's first-launch display notice without expanding the MCP package allowlist.
           const serial = process.env.ANDROID_SERIAL;
           assert.match(serial ?? '', /^emulator-\d+$/u);
-          assert.ok(emulatorNotice.center && ['android', pkg].includes(emulatorNotice.packageName));
+          assert.ok(emulatorNotice.center && ['android', 'com.android.systemui', pkg].includes(emulatorNotice.packageName));
           const { x, y } = emulatorNotice.center;
           execFileSync('adb', ['-s', serial, 'shell', 'input', 'tap', String(x), String(y)], {
             timeout: 5_000,
