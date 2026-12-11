@@ -58,7 +58,7 @@ export class LatestBoardFrame {
   }
 }
 
-export async function startVisualStream(serial, g) {
+export async function startVisualStream(serial, g, deviceCrop = false) {
   assert.match(serial, /^emulator-\d+$/u);
   const server = process.env.ANDROID_AGENT_MCP_SCRCPY_SERVER_PATH;
   assert.ok(server, 'Pinned scrcpy server is required');
@@ -76,6 +76,7 @@ export async function startVisualStream(serial, g) {
     client = await AdbScrcpyClient.start(adb, remote, new AdbScrcpyOptions4_1({
       video: true, videoCodec: 'h264', audio: false, control: false, scid: '00014321',
       maxFps: 60, videoBitRate: 8_000_000, logLevel: 'error',
+      crop: deviceCrop ? `${g.width}:${g.height}:${g.x}:${g.y}` : undefined,
     }));
     // Consume the server's bounded diagnostic output and the video socket independently.
     void (async () => {
@@ -95,7 +96,7 @@ export async function startVisualStream(serial, g) {
     const [width, height] = dimensions.slice(1).map(Number);
     decoder = spawn(process.env.CHESS_VISION_PYTHON ?? 'python3', [
       '-u', fileURLToPath(new URL('./decode-luma.py', import.meta.url)),
-      ...[g.x, g.y, g.width, g.height].map(String),
+      ...[deviceCrop ? 0 : g.x, deviceCrop ? 0 : g.y, g.width, g.height].map(String),
     ], { stdio: ['pipe', 'pipe', 'inherit'] });
     decoder.on('error', (error) => latest.fail(error));
     decoder.stdin.on('error', (error) => { if (!closed) latest.fail(error); });
@@ -126,8 +127,8 @@ export async function startVisualStream(serial, g) {
       }
     });
     const checkDimensions = (w, h) => {
-      assert.equal(w, width, 'scrcpy changed horizontal scale');
-      assert.equal(h, height, 'scrcpy changed vertical scale');
+      assert.equal(w, deviceCrop ? g.width : width, 'scrcpy changed horizontal scale');
+      assert.equal(h, deviceCrop ? g.height : height, 'scrcpy changed vertical scale');
     };
     void (async () => {
       while (true) {

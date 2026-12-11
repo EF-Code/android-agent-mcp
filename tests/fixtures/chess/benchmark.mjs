@@ -121,9 +121,10 @@ try {
   assert.equal(devices[0].authorized, true);
   await call('device_select', { serial });
   report.mcpVersion = client.getServerVersion()?.version;
-  for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-scrcpy', 'mcp-visual', 'mcp-scrcpy-live', 'mcp-scrcpy-live-repeat']) {
+  for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-scrcpy', 'mcp-visual', 'mcp-scrcpy-live', 'mcp-scrcpy-live-crop', 'mcp-scrcpy-live-crop-repeat', 'mcp-scrcpy-live-repeat']) {
     const direct = mode.startsWith('mcp-scrcpy');
     const live = mode.startsWith('mcp-scrcpy-live');
+    const deviceCrop = mode.includes('-crop');
     let verifyFrame, frameMark = 0, captureMark = -1n;
     const verifiedMoves = [];
     const calls = [], moves = [], visualTimings = [], appReceipts = [], foregroundCheck = [];
@@ -144,6 +145,7 @@ try {
     let focusFallbacks = 0;
     const displayCheck = [];
     let displayMatches = 0;
+    let liveFocusDiagnostic;
     if (direct && !live) {
       for (let i = 0; i < 30; i++) {
         await timed(foregroundCheck, async () => {
@@ -176,20 +178,40 @@ try {
     }
     if (live) {
       const crop = geometry(squares);
-      stream = await startVisualStream(serial, crop);
+      stream = await startVisualStream(serial, crop, deviceCrop);
+      let lastCalibrationError;
       const first = await stream.latest.wait(0, (luma) => {
         try {
           verifyFrame = calibrate(luma, crop);
           return true;
-        } catch {
+        } catch (error) {
+          lastCalibrationError = error;
           return false;
         }
-      }, 3500);
+      }, 3500).catch(async (error) => {
+        const raw = stream.latest.frame?.luma;
+        if (raw) {
+          await writeFile(join(out, mode + '-calibration.pgm'),
+            Buffer.concat([Buffer.from(`P5\n${crop.width} ${crop.height}\n255\n`), raw]));
+        }
+        throw new Error(`Visual calibration failed: ${error.message}; ${lastCalibrationError?.message ?? 'no decoded frame'}`);
+      });
       frameMark = first.id;
       captureMark = first.pts;
       assert.ok(verifyFrame(first.luma, states[0]));
       // Prove the next state is not already accepted from the calibration frame.
       assert.equal(verifyFrame(first.luma, states[1]), false);
+      const probes = [], shapes = new Set();
+      for (let sample = 0; sample < 8; sample++) {
+        const listing = await timed(probes, () => adb([
+          'shell', 'sh', '-c', '\'dumpsys window displays | grep -E "mDisplayId=|mCurrentFocus=" || true\'',
+        ]));
+        const displays = [...listing.matchAll(/^\s*Display:\s+mDisplayId=(\d+)\b/gmu)].map((m) => m[1]);
+        const focused = listing.split('\n').filter((l) => /^\s*mCurrentFocus=/u.test(l));
+        shapes.add(JSON.stringify({ displayIds: displays, focusRecords: focused.length,
+          fixtureFocused: focused.some((l) => l.includes(pkg + '/')) }));
+      }
+      liveFocusDiagnostic = { ...stats(probes), shapes: [...shapes].map(JSON.parse) };
     }
     // Clear only the disposable emulator's log before each replay.
     await adb(['logcat', '-c']);
@@ -288,7 +310,14 @@ try {
       blackRemainingMs: Number(final[6]),
       visualTransports: [...new Set(visualTimings.map((m) => m.input + '/' + m.frame))],
       visualVerifiedPlies: live ? verifiedMoves.length : null,
+      liveFocusDiagnostic: liveFocusDiagnostic ?? null,
+      visualCapture: live ? (deviceCrop ? 'device-board-crop' : 'full-display') : null,
       dispatchedToVerifiedFrame: live ? stats(verifiedMoves.map((m) => m.dispatchToVerifiedMs)) : null,
+      visualStageTimings: live ? {
+        packetToDecodedFrame: stats(verifiedMoves.map((m) => m.packetToDecodeMs)),
+        decodedFrameToVerified: stats(verifiedMoves.map((m) => m.decodeToVerificationMs)),
+        additionalWaitAfterMcpResponse: stats(verifiedMoves.map((m, i) => Math.max(0, m.dispatchToVerifiedMs - moves[i]))),
+      } : null,
       hostResponseAndVerifiedFrame: live
         ? stats(verifiedMoves.map((m, i) => Math.max(m.dispatchToVerifiedMs, moves[i]))) : null,
       samples: {
