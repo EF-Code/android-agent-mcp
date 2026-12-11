@@ -129,13 +129,31 @@ try {
       }
     }
     const start = point(board, (n) => n.contentDescription === 'Start chess benchmark');
-    // Measure the same focused-window probe separately so it is not counted twice.
+    // Mirror the production window lookup and activity fallback; also find
+    // whether the narrower display dump can report the exact focused package.
+    let focusFallbacks = 0;
+    const displayCheck = [];
+    let displayMatches = 0;
     if (mode === 'mcp-scrcpy') {
-      for (let i = 0; i < 40; i++) {
-        const focus = await timed(foregroundCheck, () => adb([
-          'shell', 'sh', '-c', '\'dumpsys window windows | grep -m 1 "mCurrentFocus=" || true\'',
+      for (let i = 0; i < 30; i++) {
+        await timed(foregroundCheck, async () => {
+          const focus = await adb([
+            'shell', 'sh', '-c', '\'dumpsys window windows | grep -m 1 "mCurrentFocus=" || true\'',
+          ]);
+          const component = /mCurrentFocus=Window\{[^}]*\s([A-Za-z0-9_.$]+)\//u.exec(focus);
+          if (component) {
+            assert.equal(component[1], pkg);
+          } else {
+            focusFallbacks++;
+            const activity = await adb(['shell', 'dumpsys', 'activity', 'activities']);
+            assert.ok(activity.includes(pkg), 'Could not confirm fixture activity in diagnostic');
+          }
+        });
+        const display = await timed(displayCheck, () => adb([
+          'shell', 'sh', '-c', '\'dumpsys window displays | grep -m 1 "mCurrentFocus=" || true\'',
         ]));
-        assert.ok(focus.includes(pkg), focus);
+        const component = /mCurrentFocus=Window\{[^}]*\s([A-Za-z0-9_.$]+)\//u.exec(display);
+        if (component?.[1] === pkg) displayMatches++;
       }
     }
     let sid;
@@ -210,7 +228,8 @@ try {
       hostTwoTapMove: stats(moves),
       hostAppReceipt: stats(appReceipts),
       hostBothResponseAndReceipt: stats(moves.map((ms, i) => Math.max(ms, appReceipts[i]))),
-      focusedWindowCheck: foregroundCheck.length ? stats(foregroundCheck) : null,
+      focusedWindowCheck: foregroundCheck.length ? { ...stats(foregroundCheck), focusFallbacks } : null,
+      displayFocusProbe: displayCheck.length ? { ...stats(displayCheck), displayMatches } : null,
       deviceFromTapToAcceptedMove: stats(accepted.map((m, i) => Number(m[3]) - Number(selected[i][2]))),
       elapsedClockMs: Number(final[3]) - started,
       whiteRemainingMs: Number(final[5]),
