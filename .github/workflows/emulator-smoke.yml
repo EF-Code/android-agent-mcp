@@ -1,8 +1,15 @@
 name: Emulator smoke
 
 on:
+  workflow_dispatch:
   push:
     branches: [test/emulator-smoke]
+  pull_request:
+    paths:
+      - '.github/workflows/emulator-smoke.yml'
+      - 'tests/fixtures/emulator/**'
+      - 'src/**'
+      - 'package*.json'
 
 permissions:
   contents: read
@@ -59,4 +66,12 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          script: adb install "$RUNNER_TEMP/android-agent-fixture/fixture.apk" && mkdir -p "$RUNNER_TEMP/packed" && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/packed" && npm install --prefix "$RUNNER_TEMP/packed" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/packed/*.tgz && MCP_EMULATOR_BIN="$RUNNER_TEMP/packed/node_modules/android-agent-mcp/dist/index.js" node --test tests/fixtures/emulator/packed-mcp.test.mjs
+          script: bash tests/fixtures/emulator/run-demo.sh
+      - name: Upload synthetic fixture evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: emulator-evidence-api-${{ matrix.api }}
+          path: ${{ runner.temp }}/android-mcp-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
