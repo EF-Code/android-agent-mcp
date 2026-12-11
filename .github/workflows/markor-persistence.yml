@@ -47,6 +47,13 @@ jobs:
           test -c /dev/kvm
           sudo chown "$(id -u):$(id -g)" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
+      - name: Pin command-line tools for Android 17 AVD metadata
+        if: matrix.api == 37
+        shell: bash
+        run: |
+          sdkmanager --install 'cmdline-tools;22.0'
+          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --version
+          echo "$ANDROID_HOME/cmdline-tools/22.0/bin" >> "$GITHUB_PATH"
       - name: Install Markor and run note persistence through MCP
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
@@ -54,8 +61,11 @@ jobs:
           target: ${{ matrix.target }}
           ram-size: 4096M
           disk-size: 6G
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
+          emulator-options: -no-window -gpu ${{ matrix.api == 37 && 'software' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim -no-metrics
           arch: x86_64
+          # Older AVD tools write target=android-0 for SDK releases with a minor version.
+          pre-emulator-launch-script: |
+            if [ '${{ matrix.api }}' = 37 ]; then grep -Fx 'target=android-37.0' "$ANDROID_AVD_HOME/test.ini"; fi
           disable-animations: true
           script: |
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = '${{ matrix.api }}'
