@@ -3,7 +3,7 @@ name: Markor note persistence
 on:
   workflow_dispatch:
   push:
-    branches: [test/markor-persistence]
+    branches: [test/markor-persistence, test/markor-android-compatibility]
 
 permissions:
   contents: read
@@ -16,7 +16,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 35]
+        include:
+          - { api: 31, sdk: '31', target: default }
+          - { api: 32, sdk: '32', target: default }
+          - { api: 33, sdk: '33', target: default }
+          - { api: 34, sdk: '34', target: default }
+          - { api: 36, sdk: '36', target: google_apis }
+          - { api: 37, sdk: '37.0', target: google_apis_ps16k }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -44,11 +50,15 @@ jobs:
       - name: Install Markor and run note persistence through MCP
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: ${{ matrix.api }}
-          target: default
+          api-level: ${{ matrix.sdk }}
+          target: ${{ matrix.target }}
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           arch: x86_64
           disable-animations: true
-          script: bash tests/fixtures/markor/run.sh
+          script: |
+            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = '${{ matrix.api }}'
+            bash tests/fixtures/markor/run.sh
       - name: Upload Markor test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
