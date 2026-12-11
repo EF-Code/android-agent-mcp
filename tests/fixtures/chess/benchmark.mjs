@@ -115,7 +115,8 @@ try {
   assert.equal(devices[0].authorized, true);
   await call('device_select', { serial });
   report.mcpVersion = client.getServerVersion()?.version;
-  for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-scrcpy', 'mcp-visual']) {
+  for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-scrcpy', 'mcp-visual', 'mcp-scrcpy-repeat']) {
+    const direct = mode.startsWith('mcp-scrcpy');
     const calls = [], moves = [], visualTimings = [], appReceipts = [], foregroundCheck = [];
     await call('app_stop', { package_name: pkg });
     await call('app_launch', { package_name: pkg });
@@ -134,7 +135,7 @@ try {
     let focusFallbacks = 0;
     const displayCheck = [];
     let displayMatches = 0;
-    if (mode === 'mcp-scrcpy') {
+    if (direct) {
       for (let i = 0; i < 30; i++) {
         await timed(foregroundCheck, async () => {
           const focus = await adb([
@@ -150,10 +151,12 @@ try {
           }
         });
         const display = await timed(displayCheck, () => adb([
-          'shell', 'sh', '-c', '\'dumpsys window displays | grep -m 1 "mCurrentFocus=" || true\'',
+          'shell', 'sh', '-c', '\'dumpsys window displays | grep -E "mDisplayId=|mCurrentFocus=" || true\'',
         ]));
         const component = /mCurrentFocus=Window\{[^}]*\s([A-Za-z0-9_.$]+)\//u.exec(display);
-        if (component?.[1] === pkg) displayMatches++;
+        const displayIds = [...display.matchAll(/^\s*Display:\s+mDisplayId=(\d+)\b/gmu)].map((m) => m[1]);
+        if (component?.[1] === pkg && displayIds.length === 1 && displayIds[0] === '0') displayMatches++;
+        if (i === 0) console.log(JSON.stringify({ focusDisplayShape: display.split('\n').filter((l) => /mDisplayId=|mCurrentFocus=/.test(l)) }));
       }
     }
     let sid;
@@ -165,7 +168,7 @@ try {
     // Clear only the disposable emulator's log before each replay.
     await adb(['logcat', '-c']);
     receipt = watchMoves();
-    if (mode === 'mcp-scrcpy') {
+    if (direct) {
       const warm = await call('screen_input_sequence', {
         actions: [{ type: 'tap', ...start }], input_transport: 'scrcpy',
       });
@@ -184,8 +187,8 @@ try {
             wait_for_change_ms: 0, stable_ms: 0,
           }, true));
           visualTimings.push({ input: info.input_transport, frame: info.frame_transport, timingMs: info.timing_ms });
-        } else if (mode === 'mcp-batch' || mode === 'mcp-scrcpy') {
-          const requested = mode === 'mcp-scrcpy' ? 'scrcpy' : 'adb';
+        } else if (mode === 'mcp-batch' || direct) {
+          const requested = direct ? 'scrcpy' : 'adb';
           const info = await timed(calls, () => call('screen_input_sequence', {
             actions, inter_action_delay_ms: 0, settle_ms: 0, verify_change: false,
             input_transport: requested,
@@ -245,6 +248,17 @@ try {
     report.games.push(result);
     console.log(JSON.stringify({ ...result, samples: undefined }));
   }
+  await call('app_stop', { package_name: pkg });
+  await adb(['shell', 'input', 'keyevent', 'HOME']);
+  const denied = await client.callTool({
+    name: 'screen_input_sequence',
+    arguments: { actions: [{ type: 'tap', x: 10, y: 10 }], input_transport: 'scrcpy' },
+  });
+  const denial = JSON.parse(denied.content.find((p) => p.type === 'text').text);
+  assert.equal(denial.ok, false);
+  assert.match(JSON.stringify(denial.error), /policy|not_allowed|denied|not on the allowlist/iu);
+  report.offScopeInputRejected = true;
+  console.log(JSON.stringify({ offScopeInputRejected: true, code: denial.error.code }));
 } catch (error) {
   report.failedMode = mode;
   report.error = String(error);

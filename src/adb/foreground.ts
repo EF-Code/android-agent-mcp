@@ -3,6 +3,22 @@ import { AdbClient } from './client.js';
 
 const FOCUSED_WINDOW_SCRIPT = '\'dumpsys window windows | grep -m 1 "mCurrentFocus=" || true\'';
 
+const DISPLAY_FOCUS_SCRIPT =
+  '\'dumpsys window displays | grep -E "mDisplayId=|mCurrentFocus=" || true\'';
+
+export function parseSingleDisplayFocus(output: string): ForegroundApp | null {
+  const records = output.split(/\r?\n/u);
+  const displays = records.filter((line) => /^\s*Display:\s+mDisplayId=\d+\b/u.test(line));
+  const focused = records.filter((line) => /^\s*mCurrentFocus=/u.test(line));
+  // Do not substitute a per-display window for the global focused window
+  // when there is more than one display or the dump format is unfamiliar.
+  if (displays.length !== 1 || !/\bmDisplayId=0\b/u.test(displays[0]!) || focused.length !== 1) {
+    return null;
+  }
+  const result = parseComponent(focused[0]!);
+  return result.packageName === null ? null : result;
+}
+
 function parseComponent(output: string): ForegroundApp {
   const focused = /mCurrentFocus=Window\{[^}]*\s([A-Za-z0-9_.$]+)\/([A-Za-z0-9_.$]+)\}/u.exec(
     output,
@@ -26,7 +42,14 @@ function parseComponent(output: string): ForegroundApp {
 export class AdbForeground {
   constructor(private readonly adb: AdbClient) {}
 
-  async read(serial: string): Promise<ForegroundApp> {
+  async read(serial: string, options: { preferSingleDisplay?: boolean } = {}): Promise<ForegroundApp> {
+    if (options.preferSingleDisplay === true) {
+      const focus = await this.adb.text(
+        this.adb.shell(serial, ['sh', '-c', DISPLAY_FOCUS_SCRIPT], { maxOutputBytes: 16_000 }),
+      );
+      const fast = parseSingleDisplayFocus(focus);
+      if (fast !== null) return fast;
+    }
     // Filter on-device before crossing the ADB transport. OEM window dumps can
     // exceed hundreds of KiB even though the focused component is one line.
     const windows = await this.adb.text(

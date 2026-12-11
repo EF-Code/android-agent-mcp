@@ -1053,7 +1053,10 @@ export class AndroidDeviceService {
       }
       // Never retry with a different transport after a direct write: a prefix may
       // already have been injected. Check the live foreground again after startup.
-      await this.requireAllowedForeground('screen input sequence before direct action', serial);
+      this.policy.assertForegroundAllowed(
+        await this.foreground.read(serial, { preferSingleDisplay: true }),
+        'screen input sequence before direct action',
+      );
       await this.directControl.sequence(
         options.actions,
         geometry.width,
