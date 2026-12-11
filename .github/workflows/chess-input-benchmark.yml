@@ -1,9 +1,9 @@
-name: Chess input latency profile
+name: Chess visual feedback benchmark
 
 on:
   workflow_dispatch:
   push:
-    branches: [test/chess-input-latency]
+    branches: [test/chess-visual-stream]
 
 permissions:
   contents: read
@@ -36,6 +36,13 @@ jobs:
             -o scrcpy-server
           echo "deacb991ed2509715160ffdc7907e47b4160eb30d1566217e9047fd5b8850cae  scrcpy-server" | sha256sum -c -
           echo "ANDROID_AGENT_MCP_SCRCPY_SERVER_PATH=$RUNNER_TEMP/scrcpy-server" >> "$GITHUB_ENV"
+      - name: Install the pinned H.264 decoder and test the visual verifier
+        run: |
+          /usr/bin/python3.12 -m venv "$RUNNER_TEMP/chess-vision"
+          printf '%s\n' 'av==16.0.1 --hash=sha256:daecc2072b82b6a942acbdaa9a2e00c05234c61fef976b22713983c020b07992' > "$RUNNER_TEMP/chess-vision/requirements.txt"
+          "$RUNNER_TEMP/chess-vision/bin/pip" install --only-binary=:all: --require-hashes --no-deps -r "$RUNNER_TEMP/chess-vision/requirements.txt"
+          echo "CHESS_VISION_PYTHON=$RUNNER_TEMP/chess-vision/bin/python" >> "$GITHUB_ENV"
+          node --test tests/fixtures/chess/visual-board.test.mjs
       - name: Build the chess replay APK
         run: bash tests/fixtures/chess/build.sh
       - name: Enable KVM on the disposable hosted runner
@@ -56,7 +63,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: chess-input-api-${{ matrix.api }}
+          name: chess-visual-api-${{ matrix.api }}
           path: ${{ runner.temp }}/chess-evidence/
           if-no-files-found: ignore
           retention-days: 7

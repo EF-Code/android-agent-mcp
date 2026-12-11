@@ -7,6 +7,9 @@ import { createInterface } from 'node:readline';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+import { calibrate, geometry, initialBoard, nextBoard } from './visual-board.mjs';
+import { startVisualStream } from './visual-stream.mjs';
+
 const pkg = 'me.efcode.chessbench';
 const serial = process.env.ANDROID_SERIAL;
 const out = process.env.CHESS_EVIDENCE;
@@ -14,6 +17,9 @@ assert.match(serial ?? '', /^emulator-\d+$/u);
 assert.ok(out && process.env.MCP_EMULATOR_BIN);
 const line = (await readFile(new URL('./immortal.uci', import.meta.url), 'utf8')).trim().split(/\s+/u);
 assert.equal(line.length, 45);
+const states = [initialBoard];
+for (const move of line) states.push(nextBoard(states.at(-1), move));
+assert.equal(new Set(states).size, states.length, 'replay boards must be unique');
 const exec = promisify(execFile);
 const adb = async (args, encoding = 'utf8') => (await exec('adb', ['-s', serial, ...args], {
   encoding, timeout: 15_000, maxBuffer: 4_000_000,
@@ -106,7 +112,7 @@ const report = {
   fingerprint: (await adb(['shell', 'getprop', 'ro.build.fingerprint'])).trim(),
   games: [],
 };
-let mode, receipt;
+let mode, receipt, stream;
 try {
   await client.connect(transport);
   const devices = await call('device_list');
@@ -115,8 +121,11 @@ try {
   assert.equal(devices[0].authorized, true);
   await call('device_select', { serial });
   report.mcpVersion = client.getServerVersion()?.version;
-  for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-scrcpy', 'mcp-visual', 'mcp-scrcpy-repeat']) {
+  for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-scrcpy', 'mcp-visual', 'mcp-scrcpy-live', 'mcp-scrcpy-live-repeat']) {
     const direct = mode.startsWith('mcp-scrcpy');
+    const live = mode.startsWith('mcp-scrcpy-live');
+    let verifyFrame, frameMark = 0, captureMark = -1n;
+    const verifiedMoves = [];
     const calls = [], moves = [], visualTimings = [], appReceipts = [], foregroundCheck = [];
     await call('app_stop', { package_name: pkg });
     await call('app_launch', { package_name: pkg });
@@ -135,7 +144,7 @@ try {
     let focusFallbacks = 0;
     const displayCheck = [];
     let displayMatches = 0;
-    if (direct) {
+    if (direct && !live) {
       for (let i = 0; i < 30; i++) {
         await timed(foregroundCheck, async () => {
           const focus = await adb([
@@ -165,6 +174,23 @@ try {
         coordinate_space: 'device_pixels', frame_format: 'jpeg',
       }, true)).session_id;
     }
+    if (live) {
+      const crop = geometry(squares);
+      stream = await startVisualStream(serial, crop);
+      const first = await stream.latest.wait(0, (luma) => {
+        try {
+          verifyFrame = calibrate(luma, crop);
+          return true;
+        } catch {
+          return false;
+        }
+      }, 3500);
+      frameMark = first.id;
+      captureMark = first.pts;
+      assert.ok(verifyFrame(first.luma, states[0]));
+      // Prove the next state is not already accepted from the calibration frame.
+      assert.equal(verifyFrame(first.luma, states[1]), false);
+    }
     // Clear only the disposable emulator's log before each replay.
     await adb(['logcat', '-c']);
     receipt = watchMoves();
@@ -180,6 +206,14 @@ try {
       const requestedAt = performance.now();
       const a = squares.get(move.slice(0, 2)), b = squares.get(move.slice(2, 4));
       const actions = [a, b].map((p) => ({ type: 'tap', ...p }));
+      const after = stream?.latest.frame?.id ?? frameMark;
+      const previousCapture = stream?.latest.frame?.pts ?? captureMark;
+      const confirmation = live
+        ? stream.latest.wait(after, (pixels, frame) => frame.pts > previousCapture
+            && frame.packetAt >= requestedAt && verifyFrame(pixels, states[index + 1]))
+        : null;
+      // Attach immediately to prevent an unhandled rejection if MCP errors first.
+      void confirmation?.catch(() => undefined);
       await timed(moves, async () => {
         if (mode === 'mcp-visual') {
           const info = await timed(calls, () => call('visual_control_action', {
@@ -200,10 +234,25 @@ try {
           }
         }
       });
+      const visual = await confirmation;
+      if (visual) {
+        assert.ok(visual.id > after && visual.pts > previousCapture && visual.packetAt >= requestedAt);
+        frameMark = visual.id;
+        captureMark = visual.pts;
+        verifiedMoves.push({
+          move, frame: visual.id, frameCandidates: visual.inspected,
+          packetToDecodeMs: visual.decodedAt - visual.packetAt,
+          decodeToVerificationMs: visual.verifiedAt - visual.decodedAt,
+          dispatchToVerifiedMs: visual.verifiedAt - requestedAt,
+        });
+      }
+      // Ground truth is checked independently and never enters the visual observer.
       const applied = await receipt.receive(index + 1);
       assert.equal(applied.move, move);
       appReceipts.push(applied.receivedAt - requestedAt);
     }
+    await stream?.close();
+    stream = undefined;
     receipt.close();
     receipt = undefined;
     if (sid) await call('visual_control_stop', { session_id: sid });
@@ -238,12 +287,21 @@ try {
       whiteRemainingMs: Number(final[5]),
       blackRemainingMs: Number(final[6]),
       visualTransports: [...new Set(visualTimings.map((m) => m.input + '/' + m.frame))],
+      visualVerifiedPlies: live ? verifiedMoves.length : null,
+      dispatchedToVerifiedFrame: live ? stats(verifiedMoves.map((m) => m.dispatchToVerifiedMs)) : null,
+      hostResponseAndVerifiedFrame: live
+        ? stats(verifiedMoves.map((m, i) => Math.max(m.dispatchToVerifiedMs, moves[i]))) : null,
       samples: {
+        verifiedMoves,
         hostCallsMs: calls, hostMovesMs: moves, visualTimings, appReceipts, foregroundCheck,
         deviceTurnsMs: accepted.map((m) => Number(m[4])),
       },
     };
     result.under50msP95 = result.hostBothResponseAndReceipt.p95Ms < 50;
+    if (live) {
+      assert.equal(verifiedMoves.length, line.length);
+      result.visualUnder50msP95 = result.hostResponseAndVerifiedFrame.p95Ms < 50;
+    }
     assert.equal(result.elapsedClockMs + result.whiteRemainingMs + result.blackRemainingMs, 600_000);
     report.games.push(result);
     console.log(JSON.stringify({ ...result, samples: undefined }));
@@ -266,6 +324,7 @@ try {
   await writeFile(join(out, 'failure-ui.json'), JSON.stringify(await call('ui_dump').catch(String), null, 2));
   throw error;
 } finally {
+  await stream?.close();
   receipt?.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   await client.close().catch(() => undefined);
