@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -106,7 +107,23 @@ test(
         const ok = snapshot.nodes.find(
           (n) => n.resourceId === 'android:id/button1' && /^(ok|okay)$/iu.test(n.text ?? ''),
         );
-        if (ok) {
+        const emulatorNotice = snapshot.nodes.find(
+          (n) =>
+            n.resourceId === 'android:id/ok' &&
+            n.text === 'Got it' &&
+            n.flags.enabled &&
+            n.flags.clickable,
+        );
+        if (emulatorNotice && /IntroActivity/u.test(snapshot.foreground.activity ?? '')) {
+          // Acknowledge the OS's first-launch display notice without expanding the MCP package allowlist.
+          const serial = process.env.ANDROID_SERIAL;
+          assert.match(serial ?? '', /^emulator-\d+$/u);
+          assert.ok(emulatorNotice.center && ['android', pkg].includes(emulatorNotice.packageName));
+          const { x, y } = emulatorNotice.center;
+          execFileSync('adb', ['-s', serial, 'shell', 'input', 'tap', String(x), String(y)], {
+            timeout: 5_000,
+          });
+        } else if (ok) {
           await tap(snapshot, { nodeId: ok.nodeId });
         } else if (
           navigators.length === 1 &&
