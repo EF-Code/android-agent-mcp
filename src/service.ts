@@ -1003,6 +1003,7 @@ export class AndroidDeviceService {
 
   async inputSequence(options: {
     actions: readonly InputSequenceAction[];
+    inputTransport?: 'adb' | 'scrcpy';
     interActionDelayMs?: number;
     verifyChange: boolean;
     verifyPixels?: boolean;
@@ -1010,7 +1011,9 @@ export class AndroidDeviceService {
   }): Promise<ActionObservation> {
     const serial = await this.selectedSerial({ checkConnection: false });
     const [, geometry] = await Promise.all([
-      this.requireAllowedForeground('screen input sequence', serial),
+      options.inputTransport === 'scrcpy'
+        ? undefined
+        : this.requireAllowedForeground('screen input sequence', serial),
       this.screenGeometry(serial),
     ]);
     const assertInBounds = (x: number, y: number): void => {
@@ -1036,9 +1039,32 @@ export class AndroidDeviceService {
     validateDuration(options.interActionDelayMs ?? 0, 'interActionDelayMs', 1_000);
     const before = options.verifyChange ? await this.captureUi() : null;
     const beforePixelSha256 = options.verifyPixels === true ? await this.pixelDigest(serial) : null;
-    if (options.verifyChange || options.verifyPixels === true)
-      await this.requireAllowedForeground('screen input sequence before action', serial);
-    await this.input.sequence(serial, options.actions, options.interActionDelayMs ?? 0);
+    if (options.inputTransport === 'scrcpy') {
+      if (geometry.width <= 0 || geometry.height <= 0) {
+        throw new AppError(ErrorCode.InvalidInput, 'Direct input needs known display dimensions.');
+      }
+      if (!this.directControl.isStarted(serial)) {
+        await this.requireAllowedForeground('screen input sequence before direct startup', serial);
+      }
+      if (!(await this.directControl.ensureStarted(serial))) {
+        throw new AppError(ErrorCode.UnsupportedOperation, 'scrcpy direct input is unavailable.', {
+          details: { diagnostic: this.directControl.diagnostic },
+        });
+      }
+      // Never retry with a different transport after a direct write: a prefix may
+      // already have been injected. Check the live foreground again after startup.
+      await this.requireAllowedForeground('screen input sequence before direct action', serial);
+      await this.directControl.sequence(
+        options.actions,
+        geometry.width,
+        geometry.height,
+        options.interActionDelayMs ?? 0,
+      );
+    } else {
+      if (options.verifyChange || options.verifyPixels === true)
+        await this.requireAllowedForeground('screen input sequence before action', serial);
+      await this.input.sequence(serial, options.actions, options.interActionDelayMs ?? 0);
+    }
     await this.stabilize(options.settleMs ?? (options.verifyChange ? STARTUP_WAIT_MS : 0));
     const after = options.verifyChange ? await this.captureUi() : null;
     const afterPixelSha256 = options.verifyPixels === true ? await this.pixelDigest(serial) : null;

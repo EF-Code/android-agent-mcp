@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { createInterface } from 'node:readline';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -26,6 +27,7 @@ const transport = new StdioClientTransport({
     HOME: process.env.HOME ?? '',
     ANDROID_AGENT_MCP_ALLOWED_PACKAGES: pkg,
     ANDROID_AGENT_MCP_MIRROR_AUTO_START: 'false',
+    ANDROID_AGENT_MCP_SCRCPY_SERVER_PATH: process.env.ANDROID_AGENT_MCP_SCRCPY_SERVER_PATH ?? '',
   },
 });
 const client = new Client({ name: 'chess-input-benchmark', version: '1.0.0' });
@@ -57,6 +59,45 @@ function stats(xs) {
   return { n: xs.length, p50Ms: at(0.5), p95Ms: at(0.95), maxMs: at(1) };
 }
 const rawTap = ({ x, y }) => adb(['shell', 'input', 'tap', String(x), String(y)]);
+// One continuous app-log observer, not a fresh ADB poll on the hot path.
+function watchMoves() {
+  const log = spawn('adb', ['-s', serial, 'logcat', '-v', 'raw', '-s', 'ChessInputBench:I'],
+    { stdio: ['ignore', 'pipe', 'inherit'] });
+  const seen = new Map(), waiting = new Map();
+  let failure = null;
+  const lines = createInterface({ input: log.stdout });
+  lines.on('line', (line) => {
+    const m = /^MOVE (\d+) (\w+) /u.exec(line);
+    if (!m) return;
+    const index = Number(m[1]);
+    const record = { move: m[2], receivedAt: performance.now() };
+    seen.set(index, record);
+    waiting.get(index)?.resolve(record);
+  });
+  function fail(error) {
+    failure = error;
+    for (const waiter of waiting.values()) waiter.reject(error);
+  }
+  log.on('error', fail);
+  log.on('exit', () => fail(new Error('App receipt stream exited')));
+  return {
+    receive(index) {
+      if (failure) return Promise.reject(failure);
+      if (seen.has(index)) return Promise.resolve(seen.get(index));
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiting.delete(index);
+          reject(new Error('No app receipt for ply ' + index));
+        }, 5_000);
+        waiting.set(index, {
+          resolve(value) { clearTimeout(timer); waiting.delete(index); resolve(value); },
+          reject(error) { clearTimeout(timer); waiting.delete(index); reject(error); },
+        });
+      });
+    },
+    close() { lines.close(); log.kill(); },
+  };
+}
 const report = {
   schemaVersion: 1,
   scenario: 'immortal-game-replay',
@@ -65,7 +106,7 @@ const report = {
   fingerprint: (await adb(['shell', 'getprop', 'ro.build.fingerprint'])).trim(),
   games: [],
 };
-let mode;
+let mode, receipt;
 try {
   await client.connect(transport);
   const devices = await call('device_list');
@@ -74,8 +115,8 @@ try {
   assert.equal(devices[0].authorized, true);
   await call('device_select', { serial });
   report.mcpVersion = client.getServerVersion()?.version;
-  for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-visual']) {
-    const calls = [], moves = [], visualTimings = [];
+  for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-scrcpy', 'mcp-visual']) {
+    const calls = [], moves = [], visualTimings = [], appReceipts = [], foregroundCheck = [];
     await call('app_stop', { package_name: pkg });
     await call('app_launch', { package_name: pkg });
     const board = await call('ui_dump');
@@ -88,6 +129,15 @@ try {
       }
     }
     const start = point(board, (n) => n.contentDescription === 'Start chess benchmark');
+    // Measure the same focused-window probe separately so it is not counted twice.
+    if (mode === 'mcp-scrcpy') {
+      for (let i = 0; i < 40; i++) {
+        const focus = await timed(foregroundCheck, () => adb([
+          'shell', 'sh', '-c', '\'dumpsys window windows | grep -m 1 "mCurrentFocus=" || true\'',
+        ]));
+        assert.ok(focus.includes(pkg), focus);
+      }
+    }
     let sid;
     if (mode === 'mcp-visual') {
       sid = (await call('visual_control_start', {
@@ -96,8 +146,17 @@ try {
     }
     // Clear only the disposable emulator's log before each replay.
     await adb(['logcat', '-c']);
-    await rawTap(start);
-    for (const move of line) {
+    receipt = watchMoves();
+    if (mode === 'mcp-scrcpy') {
+      const warm = await call('screen_input_sequence', {
+        actions: [{ type: 'tap', ...start }], input_transport: 'scrcpy',
+      });
+      assert.equal(warm.input_transport, 'scrcpy');
+    } else {
+      await rawTap(start);
+    }
+    for (const [index, move] of line.entries()) {
+      const requestedAt = performance.now();
       const a = squares.get(move.slice(0, 2)), b = squares.get(move.slice(2, 4));
       const actions = [a, b].map((p) => ({ type: 'tap', ...p }));
       await timed(moves, async () => {
@@ -107,17 +166,25 @@ try {
             wait_for_change_ms: 0, stable_ms: 0,
           }, true));
           visualTimings.push({ input: info.input_transport, frame: info.frame_transport, timingMs: info.timing_ms });
-        } else if (mode === 'mcp-batch') {
-          await timed(calls, () => call('screen_input_sequence', {
+        } else if (mode === 'mcp-batch' || mode === 'mcp-scrcpy') {
+          const requested = mode === 'mcp-scrcpy' ? 'scrcpy' : 'adb';
+          const info = await timed(calls, () => call('screen_input_sequence', {
             actions, inter_action_delay_ms: 0, settle_ms: 0, verify_change: false,
+            input_transport: requested,
           }));
+          assert.equal(info.input_transport, requested);
         } else {
           for (const p of [a, b]) {
             await timed(calls, () => mode === 'adb-taps' ? rawTap(p) : call('screen_tap', p));
           }
         }
       });
+      const applied = await receipt.receive(index + 1);
+      assert.equal(applied.move, move);
+      appReceipts.push(applied.receivedAt - requestedAt);
     }
+    receipt.close();
+    receipt = undefined;
     if (sid) await call('visual_control_stop', { session_id: sid });
     const logs = await adb(['logcat', '-d', '-v', 'raw', '-s', 'ChessInputBench:I']);
     await writeFile(join(out, mode + '.log'), logs);
@@ -141,16 +208,20 @@ try {
       mode, completedPlies: accepted.length, rejectedTaps: 0,
       hostSingleTap: mode.endsWith('-taps') ? stats(calls) : null,
       hostTwoTapMove: stats(moves),
+      hostAppReceipt: stats(appReceipts),
+      hostBothResponseAndReceipt: stats(moves.map((ms, i) => Math.max(ms, appReceipts[i]))),
+      focusedWindowCheck: foregroundCheck.length ? stats(foregroundCheck) : null,
       deviceFromTapToAcceptedMove: stats(accepted.map((m, i) => Number(m[3]) - Number(selected[i][2]))),
       elapsedClockMs: Number(final[3]) - started,
       whiteRemainingMs: Number(final[5]),
       blackRemainingMs: Number(final[6]),
       visualTransports: [...new Set(visualTimings.map((m) => m.input + '/' + m.frame))],
       samples: {
-        hostCallsMs: calls, hostMovesMs: moves, visualTimings,
+        hostCallsMs: calls, hostMovesMs: moves, visualTimings, appReceipts, foregroundCheck,
         deviceTurnsMs: accepted.map((m) => Number(m[4])),
       },
     };
+    result.under50msP95 = result.hostBothResponseAndReceipt.p95Ms < 50;
     assert.equal(result.elapsedClockMs + result.whiteRemainingMs + result.blackRemainingMs, 600_000);
     report.games.push(result);
     console.log(JSON.stringify({ ...result, samples: undefined }));
@@ -162,6 +233,7 @@ try {
   await writeFile(join(out, 'failure-ui.json'), JSON.stringify(await call('ui_dump').catch(String), null, 2));
   throw error;
 } finally {
+  receipt?.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   await client.close().catch(() => undefined);
   await transport.close().catch(() => undefined);

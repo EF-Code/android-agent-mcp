@@ -116,8 +116,12 @@ export class ScrcpyDirectControl {
     return this.failure;
   }
 
+  isStarted(serial: string): boolean {
+    return this.client !== null && this.serial === serial;
+  }
+
   async ensureStarted(serial: string): Promise<boolean> {
-    if (this.client !== null && this.serial === serial) return true;
+    if (this.isStarted(serial)) return true;
     if (this.unavailableSerial === serial) return false;
     if (this.starting !== null) {
       if (this.startingSerial === serial) return this.starting;

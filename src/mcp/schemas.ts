@@ -143,6 +143,7 @@ export const visualControlStopSchema = {
 };
 
 export const inputSequenceSchema = {
+  input_transport: z.enum(['adb', 'scrcpy']).optional(),
   actions: z.array(inputSequenceActionSchema).min(1).max(32),
   inter_action_delay_ms: z.number().int().min(0).max(1_000).optional(),
   verify_change: z.boolean().optional(),

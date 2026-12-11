@@ -770,6 +770,7 @@ function registerInteractiveTools(server: McpServer, service: AndroidDeviceServi
         const serial = await service.selectedSerial({ checkConnection: false });
         const result = await service.inputSequence({
           actions,
+          inputTransport: args.input_transport ?? 'adb',
           verifyChange: args.verify_change ?? false,
           verifyPixels: args.verify_pixels ?? false,
           ...(args.inter_action_delay_ms === undefined
@@ -781,7 +782,7 @@ function registerInteractiveTools(server: McpServer, service: AndroidDeviceServi
           service,
           serial,
           result,
-          { action_count: actions.length },
+          { action_count: actions.length, input_transport: args.input_transport ?? 'adb' },
           args.include_screenshot === true,
         );
       } catch (error) {
