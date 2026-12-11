@@ -1,0 +1,53 @@
+name: Five-minute chess input benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/chess-input-benchmark]
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Chess benchmark Android API ${{ matrix.api }}
+    timeout-minutes: 22
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the installable MCP package
+        run: npm ci && npm run build
+      - name: Build the chess replay APK
+        run: bash tests/fixtures/chess/build.sh
+      - name: Enable KVM on the disposable hosted runner
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Play the 5+0 replay through ADB and MCP
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: bash tests/fixtures/chess/run.sh
+      - name: Upload timing samples and board evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: chess-input-api-${{ matrix.api }}
+          path: ${{ runner.temp }}/chess-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
