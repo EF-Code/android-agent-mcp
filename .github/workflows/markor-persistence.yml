@@ -53,11 +53,15 @@ jobs:
           api-level: ${{ matrix.sdk }}
           target: ${{ matrix.target }}
           ram-size: 4096M
+          disk-size: 6G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           arch: x86_64
           disable-animations: true
           script: |
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = '${{ matrix.api }}'
+            mkdir -p "$RUNNER_TEMP/markor-evidence"
+            adb shell df -h /data | tee "$RUNNER_TEMP/markor-evidence/emulator-data-free.txt"
+            adb shell getprop ro.build.fingerprint > "$RUNNER_TEMP/markor-evidence/build-fingerprint.txt"
             bash tests/fixtures/markor/run.sh
       - name: Upload Markor test evidence
         if: always()
