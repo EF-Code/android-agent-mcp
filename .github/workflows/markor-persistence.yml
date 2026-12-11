@@ -22,7 +22,7 @@ jobs:
           - { api: 33, sdk: '33', target: default }
           - { api: 34, sdk: '34', target: default }
           - { api: 36, sdk: '36', target: google_apis }
-          - { api: 37, sdk: '37.0', target: google_apis_ps16k }
+          - { api: 37, sdk: '37.0', target: google_apis }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -62,7 +62,9 @@ jobs:
             mkdir -p "$RUNNER_TEMP/markor-evidence"
             adb shell df -h /data | tee "$RUNNER_TEMP/markor-evidence/emulator-data-free.txt"
             adb shell getprop ro.build.fingerprint > "$RUNNER_TEMP/markor-evidence/build-fingerprint.txt"
-            bash tests/fixtures/markor/run.sh
+            adb shell getconf PAGESIZE > "$RUNNER_TEMP/markor-evidence/page-size.txt"
+            timeout 60 sh -c 'until adb shell cmd package path android | grep -q "^package:"; do sleep 2; done'
+            if ! bash tests/fixtures/markor/run.sh; then adb logcat -b crash -d > "$RUNNER_TEMP/markor-evidence/android-crash-log.txt"; exit 1; fi
       - name: Upload Markor test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
