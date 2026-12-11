@@ -22,7 +22,7 @@ public final class MainActivity extends Activity {
         increment.setContentDescription("Increase fixture counter");
         increment.setOnClickListener(view -> {
             int count = Integer.parseInt(status.getText().toString().substring("Counter: ".length()));
-            status.setText("Counter: " + (count + 1));
+            status.setText("Counter: " + (count + FixtureVariant.INCREMENT));
         });
         root.addView(status);
         root.addView(increment);

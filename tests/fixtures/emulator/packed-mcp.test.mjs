@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -16,11 +16,19 @@ test(
   async () => {
     assert.ok(bin, 'Set MCP_EMULATOR_BIN to an installed package binary.');
     const output = process.env.MCP_EMULATOR_EVIDENCE;
-    const fault = process.env.MCP_EMULATOR_DEMO_FAULT === '1';
+    const apk = process.env.MCP_EMULATOR_APK;
     const report = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       scenario: 'fixture-counter',
-      variant: fault ? 'fault-control' : 'normal',
+      run: process.env.MCP_EMULATOR_LABEL ?? 'manual',
+      apkSha256: apk
+        ? createHash('sha256')
+            .update(await readFile(apk))
+            .digest('hex')
+        : null,
+      testSha256: createHash('sha256')
+        .update(await readFile(new URL(import.meta.url)))
+        .digest('hex'),
       status: 'failed',
       steps: [],
     };
@@ -69,11 +77,10 @@ test(
       const state = await call('ui_dump');
       assert.equal(state.foreground.packageName, fixture);
       const observed = state.nodes.find((node) => /^Counter: \d+$/u.test(node.text ?? ''))?.text;
-      assert.equal(
-        observed,
-        'Counter: ' + expected,
-        'Counter label did not match the expected value',
-      );
+      const expectedLabel = 'Counter: ' + expected;
+      if (expected > 0)
+        report.counterAfterTap = { expected: expectedLabel, observed: observed ?? null };
+      assert.equal(observed, expectedLabel, 'Counter label did not match the expected value');
       return state.snapshotId;
     }
 
@@ -143,7 +150,7 @@ test(
           'Expected different before and after screenshots',
         );
       });
-      await step('check-counter-after-tap', () => assertCounter(fault ? 2 : 1));
+      await step('check-counter-after-tap', () => assertCounter(1));
 
       await step('check-package-policy', async () => {
         const denied = await client.callTool({
@@ -157,10 +164,13 @@ test(
       });
       report.status = 'passed';
     } finally {
-      if (output)
-        await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-      await client.close().catch(() => undefined);
-      await transport.close().catch(() => undefined);
+      try {
+        if (output)
+          await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+      } finally {
+        await client.close().catch(() => undefined);
+        await transport.close().catch(() => undefined);
+      }
     }
   },
 );

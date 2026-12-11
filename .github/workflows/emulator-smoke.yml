@@ -32,27 +32,8 @@ jobs:
           cache: npm
       - name: Install and build packed MCP binary
         run: npm ci && npm run build
-      - name: Build signed local fixture APK
-        shell: bash
-        run: |
-          set -euxo pipefail
-          sdk="${ANDROID_HOME:?}"
-          tools="$sdk/build-tools/35.0.0"
-          jar="$sdk/platforms/android-35/android.jar"
-          if [[ ! -f "$jar" || ! -x "$tools/d8" ]]; then
-            sdkmanager "platforms;android-35" "build-tools;35.0.0"
-          fi
-          out="$RUNNER_TEMP/android-agent-fixture"
-          fixture="tests/fixtures/emulator"
-          mkdir -p "$out/classes" "$out/dex"
-          javac --release 8 -classpath "$jar" -d "$out/classes" "$fixture/MainActivity.java"
-          "$tools/d8" --lib "$jar" --min-api 26 --output "$out/dex" "$out/classes/me/efcode/mcpfixture/MainActivity.class"
-          "$tools/aapt2" link -I "$jar" --manifest "$fixture/AndroidManifest.xml" -o "$out/unsigned.apk"
-          zip -q -j "$out/unsigned.apk" "$out/dex/classes.dex"
-          "$tools/zipalign" -f 4 "$out/unsigned.apk" "$out/aligned.apk"
-          keytool -genkeypair -keystore "$out/fixture.p12" -storetype PKCS12 -storepass android -keypass android -alias fixture -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Ephemeral CI fixture'
-          "$tools/apksigner" sign --ks "$out/fixture.p12" --ks-pass pass:android --out "$out/fixture.apk" "$out/aligned.apk"
-          "$tools/apksigner" verify "$out/fixture.apk"
+      - name: Build signed reference and defective APKs
+        run: bash tests/fixtures/emulator/build-fixtures.sh
       - name: Enable KVM on the disposable hosted runner
         shell: bash
         run: |
