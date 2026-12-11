@@ -57,6 +57,8 @@ public final class MainActivity extends Activity {
             }
         }
         start = new Button(this);
+        start.setAllCaps(false);
+        start.setContentDescription("Start chess benchmark");
         start.setText("Start 5+0");
         start.setOnClickListener(v -> {
             if (turnStarted != 0) return;

@@ -75,7 +75,7 @@ try {
   await call('device_select', { serial });
   report.mcpVersion = client.getServerVersion()?.version;
   for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-visual']) {
-    const calls = [], moves = [];
+    const calls = [], moves = [], visualTimings = [];
     await call('app_stop', { package_name: pkg });
     await call('app_launch', { package_name: pkg });
     const board = await call('ui_dump');
@@ -87,7 +87,7 @@ try {
         squares.set(square, point(board, (n) => n.contentDescription === 'square ' + square));
       }
     }
-    const start = point(board, (n) => n.text === 'Start 5+0');
+    const start = point(board, (n) => n.contentDescription === 'Start chess benchmark');
     let sid;
     if (mode === 'mcp-visual') {
       sid = (await call('visual_control_start', {
@@ -102,10 +102,11 @@ try {
       const actions = [a, b].map((p) => ({ type: 'tap', ...p }));
       await timed(moves, async () => {
         if (mode === 'mcp-visual') {
-          await timed(calls, () => call('visual_control_action', {
+          const info = await timed(calls, () => call('visual_control_action', {
             session_id: sid, actions, inter_action_delay_ms: 0, settle_ms: 0,
             wait_for_change_ms: 0, stable_ms: 0,
           }, true));
+          visualTimings.push({ input: info.input_transport, frame: info.frame_transport, timingMs: info.timing_ms });
         } else if (mode === 'mcp-batch') {
           await timed(calls, () => call('screen_input_sequence', {
             actions, inter_action_delay_ms: 0, settle_ms: 0, verify_change: false,
@@ -144,8 +145,9 @@ try {
       elapsedClockMs: Number(final[3]) - started,
       whiteRemainingMs: Number(final[5]),
       blackRemainingMs: Number(final[6]),
+      visualTransports: [...new Set(visualTimings.map((m) => m.input + '/' + m.frame))],
       samples: {
-        hostCallsMs: calls, hostMovesMs: moves,
+        hostCallsMs: calls, hostMovesMs: moves, visualTimings,
         deviceTurnsMs: accepted.map((m) => Number(m[4])),
       },
     };
