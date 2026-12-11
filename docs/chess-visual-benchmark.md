@@ -20,3 +20,21 @@ This is a board- and font-specific benchmark, not a general chess vision model, 
 | Full-display scrcpy, replay 2 | 99.16 ms | 233.27 ms |
 
 The visual path missed the 50 ms p95 target in both runs. The median was 132.44 ms and 135.54 ms. MCP response itself slowed with capture enabled, so optimizing the classifier alone cannot close the gap. The [artifact](https://github.com/EF-Code/android-agent-mcp/actions/runs/48786350016/artifacts/16522797180) contains raw timing and board evidence.
+
+## Full-display vs. board-only encoding
+
+[Run 48787037537](https://github.com/EF-Code/android-agent-mcp/actions/runs/48787037537) alternated the two modes in full/crop/crop/full order. All 180 live plies were visually confirmed; no taps were rejected and the out-of-scope input was blocked.
+
+| Video mode | p95 MCP response | p95 dispatch to response and verified board | Median dispatch to response and verified board |
+| --- | ---: | ---: | ---: |
+| Full-display, first | 111.56 ms | 169.31 ms | 151.29 ms |
+| Board crop, first | 109.35 ms | 264.61 ms | 164.49 ms |
+| Board crop, second | 118.51 ms | 168.28 ms | 150.55 ms |
+| Full-display, second | 110.72 ms | 261.12 ms | 150.61 ms |
+
+The same runner measured 31.92 ms p95 for the scrcpy tool response with no video and 230.97 ms p95 for the ADB-based visual tool response (frame delivery only). The crop produced no consistent end-to-end improvement and no live replay met the 50 ms p95 target. The best live p95 was still 168.28 ms in this ablation. The two variants each produced one particularly slow tail, so do not rank them by a single replay. See the [artifact](https://github.com/EF-Code/android-agent-mcp/actions/runs/48787037537/artifacts/16524745146) for raw samples.
+
+Two observations narrow the next experiment:
+
+- The video session exposed the primary display and a second display in all 32 focus probes. The existing strictly single-display parser rejects this shape and takes its slower fallback. Preserve the guard: benchmark a current, authoritative focused-window query in the multi-display case rather than trusting a cached result or assuming display 0 is focused.
+- H.264 packet receipt to decoded frame took at most 1.57 ms p95 across the four live replays; decoded frame to verified board took at most 1.83 ms p95. Most of the additional wait occurs before the relevant encoded frame reaches the host. Scrcpy's board crop narrows encoding, but [its capture implementation](https://github.com/Genymobile/scrcpy/blob/v4.1/server/src/main/java/com/genymobile/scrcpy/video/ScreenCapture.java) still feeds the full display to an on-device OpenGL filter. Board-only encoding does not eliminate the virtual display or that rendering work.
