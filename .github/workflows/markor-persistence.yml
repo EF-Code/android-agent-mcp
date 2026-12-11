@@ -1,0 +1,59 @@
+name: Markor note persistence
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/markor-persistence]
+
+permissions:
+  contents: read
+
+jobs:
+  persistence:
+    name: Markor Android API ${{ matrix.api }}
+    timeout-minutes: 22
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the installable MCP package
+        run: npm ci && npm run build
+      - name: Download pinned F-Droid APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 --max-time 75 \
+            https://f-droid.org/repo/net.gsantner.markor_164.apk -o markor.apk
+          echo "c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485  markor.apk" | sha256sum -c -
+      - name: Enable KVM on the disposable hosted runner
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Install Markor and run note persistence through MCP
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: bash tests/fixtures/markor/run.sh
+      - name: Upload Markor test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: markor-persistence-api-${{ matrix.api }}
+          path: ${{ runner.temp }}/markor-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
