@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { AdbClient } from './adb/client.js';
 import { DeviceManager } from './adb/devices.js';
-import { AdbForeground, parseForegroundActivity } from './adb/foreground.js';
+import { AdbForeground, parseForegroundActivity, parseSingleDisplayFocus } from './adb/foreground.js';
 import { AdbInput, type AllowedKey, type InputSequenceAction } from './adb/input.js';
 import { AdbInstaller } from './adb/installer.js';
 import { AdbLogcat, type LogCaptureOptions } from './adb/logcat.js';
@@ -1053,10 +1053,10 @@ export class AndroidDeviceService {
       }
       // Never retry with a different transport after a direct write: a prefix may
       // already have been injected. Check the live foreground again after startup.
-      this.policy.assertForegroundAllowed(
-        await this.foreground.read(serial, { preferSingleDisplay: true }),
-        'screen input sequence before direct action',
-      );
+      const liveFocus = await this.directControl.readLiveDisplayFocus(serial);
+      const foreground = (liveFocus === null ? null : parseSingleDisplayFocus(liveFocus)) ??
+        (await this.foreground.read(serial, { preferSingleDisplay: true }));
+      this.policy.assertForegroundAllowed(foreground, 'screen input sequence before direct action');
       await this.directControl.sequence(
         options.actions,
         geometry.width,

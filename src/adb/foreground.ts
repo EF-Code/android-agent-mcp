@@ -3,8 +3,9 @@ import { AdbClient } from './client.js';
 
 const FOCUSED_WINDOW_SCRIPT = '\'dumpsys window windows | grep -m 1 "mCurrentFocus=" || true\'';
 
-const DISPLAY_FOCUS_SCRIPT =
-  '\'dumpsys window displays | grep -E "mDisplayId=|mCurrentFocus=" || true\'';
+export const DISPLAY_FOCUS_COMMAND =
+  'dumpsys window displays | grep -E "mDisplayId=|mCurrentFocus=" || true';
+const DISPLAY_FOCUS_SCRIPT = "'" + DISPLAY_FOCUS_COMMAND + "'";
 
 export function parseSingleDisplayFocus(output: string): ForegroundApp | null {
   const records = output.split(/\r?\n/u);

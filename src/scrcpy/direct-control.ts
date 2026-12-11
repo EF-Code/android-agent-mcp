@@ -15,6 +15,7 @@ import {
 } from '@yume-chan/scrcpy';
 
 import type { AdbClient } from '../adb/client.js';
+import { DISPLAY_FOCUS_COMMAND } from '../adb/foreground.js';
 import { KEY_CODES, type InputSequenceAction } from '../adb/input.js';
 import { redactLogText } from '../policy/redaction.js';
 
@@ -46,7 +47,7 @@ async function findServer(): Promise<string | null> {
 }
 
 export interface DirectControlConnection {
-  adb: Pick<Adb, 'close'>;
+  adb: Pick<Adb, 'close'> & Partial<Pick<Adb, 'createSocketAndWait'>>;
   client: {
     controller:
       | Pick<AdbScrcpyClientType<DirectOptions>['controller'], 'injectTouch' | 'injectKeyCode'>
@@ -118,6 +119,24 @@ export class ScrcpyDirectControl {
 
   isStarted(serial: string): boolean {
     return this.client !== null && this.serial === serial;
+  }
+
+  // Reuse the selected ADB client to avoid starting a host ADB CLI process
+  // for every live check. The shell command is a fixed, read-only constant.
+  async readLiveDisplayFocus(serial: string): Promise<string | null> {
+    const adb = this.adb;
+    if (this.serial !== serial || adb?.createSocketAndWait === undefined) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        adb.createSocketAndWait('shell:' + DISPLAY_FOCUS_COMMAND),
+        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 500); }),
+      ]);
+    } catch {
+      return null;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   async ensureStarted(serial: string): Promise<boolean> {
