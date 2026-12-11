@@ -51,9 +51,13 @@ jobs:
         if: matrix.api == 37
         shell: bash
         run: |
-          sdkmanager --install 'cmdline-tools;22.0'
-          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --version
-          echo "$ANDROID_HOME/cmdline-tools/22.0/bin" >> "$GITHUB_PATH"
+          sdk_tools="$ANDROID_HOME/cmdline-tools"
+          "$sdk_tools/latest/bin/sdkmanager" --install 'cmdline-tools;22.0'
+          "$sdk_tools/22.0/bin/sdkmanager" --version
+          # The pinned emulator action prepends the SDK's 'latest' alias.
+          mv "$sdk_tools/latest" "$sdk_tools/runner-default"
+          ln -s 22.0 "$sdk_tools/latest"
+          echo "$sdk_tools/latest/bin" >> "$GITHUB_PATH"
       - name: Install Markor and run note persistence through MCP
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
