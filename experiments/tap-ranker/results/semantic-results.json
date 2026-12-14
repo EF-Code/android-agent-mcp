@@ -1,0 +1,294 @@
+{
+  "train": {
+    "decisions": 887,
+    "apps": 122,
+    "episodes": 285
+  },
+  "validation": {
+    "decisions": 170,
+    "apps": 35,
+    "episodes": 49
+  },
+  "fresh_source": {
+    "decisions": 1351,
+    "apps": 208,
+    "episodes": 444
+  },
+  "fresh_after_exclusion": {
+    "decisions": 437,
+    "apps": 107,
+    "episodes": 144
+  },
+  "excluded": 914,
+  "checkpoint_bytes": 59,
+  "results": {
+    "validation": {
+      "cohort": {
+        "decisions": 170,
+        "apps": 35,
+        "episodes": 49
+      },
+      "metrics": {
+        "lexical": {
+          "total": 170,
+          "accepted": 170,
+          "correct": 84,
+          "top3": 112,
+          "coverage": 1.0,
+          "accuracy": 0.49411764705882355,
+          "macro_app_accuracy": 0.49042281527995807
+        },
+        "original_mlp": {
+          "total": 170,
+          "accepted": 170,
+          "correct": 87,
+          "top3": 120,
+          "coverage": 1.0,
+          "accuracy": 0.5117647058823529,
+          "macro_app_accuracy": 0.5265316588173731
+        },
+        "linear37": {
+          "total": 170,
+          "accepted": 170,
+          "correct": 80,
+          "top3": 118,
+          "coverage": 1.0,
+          "accuracy": 0.47058823529411764,
+          "macro_app_accuracy": 0.4914733124018838
+        },
+        "rules_alias": {
+          "total": 170,
+          "accepted": 170,
+          "correct": 88,
+          "top3": 118,
+          "coverage": 1.0,
+          "accuracy": 0.5176470588235295,
+          "macro_app_accuracy": 0.5113139717425431
+        },
+        "linear46": {
+          "total": 170,
+          "accepted": 170,
+          "correct": 78,
+          "top3": 119,
+          "coverage": 1.0,
+          "accuracy": 0.4588235294117647,
+          "macro_app_accuracy": 0.4557590266875981
+        },
+        "linear46_int8": {
+          "total": 170,
+          "accepted": 170,
+          "correct": 78,
+          "top3": 119,
+          "coverage": 1.0,
+          "accuracy": 0.4588235294117647,
+          "macro_app_accuracy": 0.4557590266875981
+        }
+      },
+      "int8_minus_linear37_top1_95ci_app_bootstrap": [
+        -0.040268456375838924,
+        0.0111731843575419
+      ]
+    },
+    "fresh": {
+      "cohort": {
+        "decisions": 437,
+        "apps": 107,
+        "episodes": 144
+      },
+      "metrics": {
+        "lexical": {
+          "total": 437,
+          "accepted": 437,
+          "correct": 179,
+          "top3": 240,
+          "coverage": 1.0,
+          "accuracy": 0.4096109839816934,
+          "macro_app_accuracy": 0.40595797054232863
+        },
+        "original_mlp": {
+          "total": 437,
+          "accepted": 437,
+          "correct": 193,
+          "top3": 271,
+          "coverage": 1.0,
+          "accuracy": 0.4416475972540046,
+          "macro_app_accuracy": 0.4225582719188228
+        },
+        "linear37": {
+          "total": 437,
+          "accepted": 437,
+          "correct": 205,
+          "top3": 279,
+          "coverage": 1.0,
+          "accuracy": 0.4691075514874142,
+          "macro_app_accuracy": 0.4663856611225032
+        },
+        "rules_alias": {
+          "total": 437,
+          "accepted": 437,
+          "correct": 182,
+          "top3": 244,
+          "coverage": 1.0,
+          "accuracy": 0.41647597254004576,
+          "macro_app_accuracy": 0.40691441148893187
+        },
+        "linear46": {
+          "total": 437,
+          "accepted": 437,
+          "correct": 207,
+          "top3": 286,
+          "coverage": 1.0,
+          "accuracy": 0.47368421052631576,
+          "macro_app_accuracy": 0.46160618907790574
+        },
+        "linear46_int8": {
+          "total": 437,
+          "accepted": 437,
+          "correct": 207,
+          "top3": 286,
+          "coverage": 1.0,
+          "accuracy": 0.47368421052631576,
+          "macro_app_accuracy": 0.46160618907790574
+        }
+      },
+      "int8_minus_linear37_top1_95ci_app_bootstrap": [
+        -0.01405152224824356,
+        0.023506795422031483
+      ]
+    },
+    "fresh_no_overlap": {
+      "cohort": {
+        "decisions": 204,
+        "apps": 80,
+        "episodes": 99
+      },
+      "metrics": {
+        "lexical": {
+          "total": 204,
+          "accepted": 204,
+          "correct": 20,
+          "top3": 63,
+          "coverage": 1.0,
+          "accuracy": 0.09803921568627451,
+          "macro_app_accuracy": 0.10364583333333333
+        },
+        "original_mlp": {
+          "total": 204,
+          "accepted": 204,
+          "correct": 37,
+          "top3": 89,
+          "coverage": 1.0,
+          "accuracy": 0.18137254901960784,
+          "macro_app_accuracy": 0.21104166666666666
+        },
+        "linear37": {
+          "total": 204,
+          "accepted": 204,
+          "correct": 47,
+          "top3": 94,
+          "coverage": 1.0,
+          "accuracy": 0.23039215686274508,
+          "macro_app_accuracy": 0.2338541666666667
+        },
+        "rules_alias": {
+          "total": 204,
+          "accepted": 204,
+          "correct": 24,
+          "top3": 67,
+          "coverage": 1.0,
+          "accuracy": 0.11764705882352941,
+          "macro_app_accuracy": 0.11927083333333333
+        },
+        "linear46": {
+          "total": 204,
+          "accepted": 204,
+          "correct": 48,
+          "top3": 99,
+          "coverage": 1.0,
+          "accuracy": 0.23529411764705882,
+          "macro_app_accuracy": 0.2423958333333333
+        },
+        "linear46_int8": {
+          "total": 204,
+          "accepted": 204,
+          "correct": 48,
+          "top3": 99,
+          "coverage": 1.0,
+          "accuracy": 0.23529411764705882,
+          "macro_app_accuracy": 0.2423958333333333
+        }
+      },
+      "int8_minus_linear37_top1_95ci_app_bootstrap": [
+        -0.020512820512820513,
+        0.030616169544740987
+      ]
+    },
+    "fresh_unique_geometry": {
+      "cohort": {
+        "decisions": 350,
+        "apps": 99,
+        "episodes": 132
+      },
+      "metrics": {
+        "lexical": {
+          "total": 350,
+          "accepted": 350,
+          "correct": 157,
+          "top3": 207,
+          "coverage": 1.0,
+          "accuracy": 0.44857142857142857,
+          "macro_app_accuracy": 0.45485610068943394
+        },
+        "original_mlp": {
+          "total": 350,
+          "accepted": 350,
+          "correct": 168,
+          "top3": 236,
+          "coverage": 1.0,
+          "accuracy": 0.48,
+          "macro_app_accuracy": 0.45673200256533586
+        },
+        "linear37": {
+          "total": 350,
+          "accepted": 350,
+          "correct": 182,
+          "top3": 238,
+          "coverage": 1.0,
+          "accuracy": 0.52,
+          "macro_app_accuracy": 0.5248055956389289
+        },
+        "rules_alias": {
+          "total": 350,
+          "accepted": 350,
+          "correct": 161,
+          "top3": 211,
+          "coverage": 1.0,
+          "accuracy": 0.46,
+          "macro_app_accuracy": 0.4618005451338784
+        },
+        "linear46": {
+          "total": 350,
+          "accepted": 350,
+          "correct": 184,
+          "top3": 245,
+          "coverage": 1.0,
+          "accuracy": 0.5257142857142857,
+          "macro_app_accuracy": 0.5179874138207471
+        },
+        "linear46_int8": {
+          "total": 350,
+          "accepted": 350,
+          "correct": 184,
+          "top3": 245,
+          "coverage": 1.0,
+          "accuracy": 0.5257142857142857,
+          "macro_app_accuracy": 0.5179874138207471
+        }
+      },
+      "int8_minus_linear37_top1_95ci_app_bootstrap": [
+        -0.01479399680438256,
+        0.026164697606617406
+      ]
+    }
+  }
+}

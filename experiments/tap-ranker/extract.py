@@ -133,6 +133,17 @@ def extract(paths, out):
     with open(out, "w") as f:
         for path in paths:
             for m in episodes(path):
+                required=("episode_id","actions","step_instructions","accessibility_trees",
+                          "screenshot_widths","screenshot_heights")
+                if any(not m.get(k) for k in required):
+                    counts["incomplete_episode"]+=1
+                    continue
+                if len(m["step_instructions"])!=len(m["actions"]) or any(
+                    len(m[k])<len(m["actions"])
+                    for k in ("accessibility_trees","screenshot_widths","screenshot_heights")
+                ):
+                    counts["incomplete_episode"]+=1
+                    continue
                 eid=m["episode_id"][0]
                 if eid in seen:
                     continue
