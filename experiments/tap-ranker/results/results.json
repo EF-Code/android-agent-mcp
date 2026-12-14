@@ -1,0 +1,258 @@
+{
+  "model_bytes": 1026,
+  "parameters": 937,
+  "splits": {
+    "train": {
+      "rows": 887,
+      "episodes": 285,
+      "apps": 122,
+      "overlapping_labels": 189
+    },
+    "test": {
+      "rows": 174,
+      "episodes": 57,
+      "apps": 33,
+      "overlapping_labels": 28
+    },
+    "validation": {
+      "rows": 170,
+      "episodes": 49,
+      "apps": 35,
+      "overlapping_labels": 29
+    }
+  },
+  "results": {
+    "first_clickable": {
+      "validation": {
+        "total": 170,
+        "accepted": 170,
+        "correct": 13,
+        "top3": 59,
+        "coverage": 1.0,
+        "accuracy": 0.07647058823529412,
+        "macro_app_accuracy": 0.06868131868131867
+      },
+      "test": {
+        "total": 174,
+        "accepted": 174,
+        "correct": 15,
+        "top3": 49,
+        "coverage": 1.0,
+        "accuracy": 0.08620689655172414,
+        "macro_app_accuracy": 0.0581973581973582
+      },
+      "unambiguous_test": {
+        "total": 146,
+        "accepted": 146,
+        "correct": 15,
+        "top3": 45,
+        "coverage": 1.0,
+        "accuracy": 0.10273972602739725,
+        "macro_app_accuracy": 0.06803751803751804
+      },
+      "threshold": null,
+      "selective_validation": null,
+      "selective_test": null
+    },
+    "lexical": {
+      "validation": {
+        "total": 170,
+        "accepted": 170,
+        "correct": 84,
+        "top3": 112,
+        "coverage": 1.0,
+        "accuracy": 0.49411764705882355,
+        "macro_app_accuracy": 0.49042281527995807
+      },
+      "test": {
+        "total": 174,
+        "accepted": 174,
+        "correct": 83,
+        "top3": 108,
+        "coverage": 1.0,
+        "accuracy": 0.47701149425287354,
+        "macro_app_accuracy": 0.4457671957671957
+      },
+      "unambiguous_test": {
+        "total": 146,
+        "accepted": 146,
+        "correct": 68,
+        "top3": 89,
+        "coverage": 1.0,
+        "accuracy": 0.4657534246575342,
+        "macro_app_accuracy": 0.48860535176324643
+      },
+      "threshold": 0.5583333333333333,
+      "selective_validation": {
+        "total": 170,
+        "accepted": 73,
+        "correct": 59,
+        "top3": 68,
+        "coverage": 0.4294117647058823,
+        "accuracy": 0.8082191780821918,
+        "macro_app_accuracy": 0.7444444444444444
+      },
+      "selective_test": {
+        "total": 174,
+        "accepted": 63,
+        "correct": 51,
+        "top3": 54,
+        "coverage": 0.3620689655172414,
+        "accuracy": 0.8095238095238095,
+        "macro_app_accuracy": 0.8941558441558441
+      }
+    },
+    "linear": {
+      "validation": {
+        "total": 170,
+        "accepted": 170,
+        "correct": 80,
+        "top3": 118,
+        "coverage": 1.0,
+        "accuracy": 0.47058823529411764,
+        "macro_app_accuracy": 0.4914733124018838
+      },
+      "test": {
+        "total": 174,
+        "accepted": 174,
+        "correct": 86,
+        "top3": 124,
+        "coverage": 1.0,
+        "accuracy": 0.4942528735632184,
+        "macro_app_accuracy": 0.4680735930735931
+      },
+      "unambiguous_test": {
+        "total": 146,
+        "accepted": 146,
+        "correct": 73,
+        "top3": 109,
+        "coverage": 1.0,
+        "accuracy": 0.5,
+        "macro_app_accuracy": 0.496728563833827
+      },
+      "threshold": 0.4659082074971681,
+      "selective_validation": {
+        "total": 170,
+        "accepted": 85,
+        "correct": 68,
+        "top3": 79,
+        "coverage": 0.5,
+        "accuracy": 0.8,
+        "macro_app_accuracy": 0.7661290322580645
+      },
+      "selective_test": {
+        "total": 174,
+        "accepted": 94,
+        "correct": 68,
+        "top3": 80,
+        "coverage": 0.5402298850574713,
+        "accuracy": 0.723404255319149,
+        "macro_app_accuracy": 0.7261954781912765
+      }
+    },
+    "mlp_fp32": {
+      "validation": {
+        "total": 170,
+        "accepted": 170,
+        "correct": 88,
+        "top3": 120,
+        "coverage": 1.0,
+        "accuracy": 0.5176470588235295,
+        "macro_app_accuracy": 0.5360554683411826
+      },
+      "test": {
+        "total": 174,
+        "accepted": 174,
+        "correct": 86,
+        "top3": 118,
+        "coverage": 1.0,
+        "accuracy": 0.4942528735632184,
+        "macro_app_accuracy": 0.45312557812557813
+      },
+      "unambiguous_test": {
+        "total": 146,
+        "accepted": 146,
+        "correct": 73,
+        "top3": 102,
+        "coverage": 1.0,
+        "accuracy": 0.5,
+        "macro_app_accuracy": 0.4924267740057213
+      },
+      "threshold": 0.8981921658117864,
+      "selective_validation": {
+        "total": 170,
+        "accepted": 83,
+        "correct": 68,
+        "top3": 77,
+        "coverage": 0.48823529411764705,
+        "accuracy": 0.8192771084337349,
+        "macro_app_accuracy": 0.825
+      },
+      "selective_test": {
+        "total": 174,
+        "accepted": 80,
+        "correct": 64,
+        "top3": 72,
+        "coverage": 0.45977011494252873,
+        "accuracy": 0.8,
+        "macro_app_accuracy": 0.8118168498168498
+      }
+    },
+    "mlp_int8_weights": {
+      "validation": {
+        "total": 170,
+        "accepted": 170,
+        "correct": 87,
+        "top3": 120,
+        "coverage": 1.0,
+        "accuracy": 0.5117647058823529,
+        "macro_app_accuracy": 0.5265316588173731
+      },
+      "test": {
+        "total": 174,
+        "accepted": 174,
+        "correct": 84,
+        "top3": 119,
+        "coverage": 1.0,
+        "accuracy": 0.4827586206896552,
+        "macro_app_accuracy": 0.43696396196396203
+      },
+      "unambiguous_test": {
+        "total": 146,
+        "accepted": 146,
+        "correct": 71,
+        "top3": 103,
+        "coverage": 1.0,
+        "accuracy": 0.4863013698630137,
+        "macro_app_accuracy": 0.47121465279360014
+      },
+      "threshold": 0.9338070492661736,
+      "selective_validation": {
+        "total": 170,
+        "accepted": 81,
+        "correct": 67,
+        "top3": 75,
+        "coverage": 0.4764705882352941,
+        "accuracy": 0.8271604938271605,
+        "macro_app_accuracy": 0.836111111111111
+      },
+      "selective_test": {
+        "total": 174,
+        "accepted": 75,
+        "correct": 59,
+        "top3": 67,
+        "coverage": 0.43103448275862066,
+        "accuracy": 0.7866666666666666,
+        "macro_app_accuracy": 0.8076190476190477
+      }
+    }
+  },
+  "mlp_minus_lexical_app_bootstrap_95ci": [
+    -0.08800588235294117,
+    0.08228034251675354
+  ],
+  "host_rank_only_ms_p50_p95": [
+    0.00645,
+    0.009384
+  ]
+}
