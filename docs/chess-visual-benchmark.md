@@ -46,3 +46,18 @@ This experiment follows the [Skydive design](https://openai.com/index/meet-skydi
 With video running, eight read-only samples per live mode compare the Android input dispatcher's globally focused display/window with Window Manager focus. A Window Manager read on each side screens out visible focus transitions; an unparseable or absent candidate is an abstention, not a match. Both query timings include the same host ADB transport. They are not timings of a production fast path. The candidate never allows, denies, or dispatches input, and the launcher denial check remains in place. The report records eligibility, agreement, disagreement, and timings without storing raw focus dumps.
 
 For each visually verified move, the replay now records host dispatch to arrival of the matching H.264 packet separately from packet-to-decode and decode-to-verification. The host packet timestamp does not distinguish device rendering, encoding, and transport. The acceptance gate remains p95 under 50 ms for the MCP response and verified pixels together, with every move independently confirmed by the fixture.
+
+### Android 15 result, 2026-12-16
+
+[Run 49868948185](https://github.com/EF-Code/android-agent-mcp/actions/runs/49868948185) completed four live replays: all 180 plies matched the expected board and independent app receipts, with no rejected taps. The existing guard rejected the final off-scope launcher input. The input-only scrcpy path measured 49.91 ms p95 from dispatch to both the MCP response and the app receipt (31.58 ms p95 for the response alone); that path did not verify pixels.
+
+| Live mode | MCP response p95 | Dispatch to matching packet p95 | Dispatch to response and verified pixels p95 |
+| --- | ---: | ---: | ---: |
+| Full-display | 109.09 ms | 165.00 ms | 168.04 ms |
+| Board crop | 111.52 ms | 248.16 ms | 251.30 ms |
+| Board crop, repeat | 107.82 ms | 248.44 ms | 251.30 ms |
+| Full-display, repeat | 104.82 ms | 163.19 ms | 166.04 ms |
+
+No live replay passed 50 ms p95. Packet-to-decode p95 was at most 1.62 ms; decode-to-verification p95 was at most 2.64 ms. The observed delay was already present at matching packet receipt. These measurements cannot apportion the elapsed time between foreground preflight, app rendering, Android capture/encoding, and transport. The crop was slower in this run and did not consistently help in the earlier run.
+
+The dispatcher candidate was ineligible on all 32 live samples; none had a comparable stable Window Manager reference under the experiment's parser, so there were zero valid agreement comparisons, not a 0% agreement result. Neither command reported a transport error. Pooled dispatcher query median/p95 was 32.83/41.84 ms versus 25.96/38.61 ms for the diagnostic reference. The candidate did not earn an input-path change. A follow-up should first report non-sensitive record shapes and parse rejection categories, and independently trace the time from app acceptance to frame presentation and capture. No runtime policy or default changed.
