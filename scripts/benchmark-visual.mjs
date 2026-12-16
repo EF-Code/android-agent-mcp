@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 
 import { dirname, join } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+import { summarizeVisualSamples } from './visual-benchmark-metrics.mjs';
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -85,11 +88,6 @@ function envelope(result) {
   return parsed.data;
 }
 
-function percentile(values, ratio) {
-  const sorted = [...values].sort((left, right) => left - right);
-  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * ratio) - 1)];
-}
-
 async function main() {
   const options = parseOptions(process.argv.slice(2));
   if (options.help) {
@@ -134,19 +132,20 @@ async function main() {
               { type: 'key', key: 'volume_up' },
               { type: 'key', key: 'volume_down' },
             ];
-      const action = envelope(
-        await client.callTool({
-          name: 'visual_control_action',
-          arguments: {
-            session_id: visualSessionId,
-            actions,
-            inter_action_delay_ms: options.actions === 1 ? 0 : 75,
-            wait_for_change_ms: options.waitMs,
-            stable_ms: options.stableMs,
-          },
-        }),
-      );
-      if (index >= options.warmup) samples.push(action);
+      const dispatched = performance.now();
+      const response = await client.callTool({
+        name: 'visual_control_action',
+        arguments: {
+          session_id: visualSessionId,
+          actions,
+          inter_action_delay_ms: options.actions === 1 ? 0 : 75,
+          wait_for_change_ms: options.waitMs,
+          stable_ms: options.stableMs,
+        },
+      });
+      const roundTrip = performance.now() - dispatched;
+      const action = envelope(response);
+      if (index >= options.warmup) samples.push({ ...action, round_trip_ms: roundTrip });
     }
     if (options.actions === 1 && totalRuns % 2 !== 0) {
       envelope(
@@ -159,7 +158,12 @@ async function main() {
         }),
       );
     }
-    const totals = samples.map((sample) => sample.elapsed_ms);
+    const {
+      server,
+      client: clientLatency,
+      observation,
+      by_transport,
+    } = summarizeVisualSamples(samples);
     process.stdout.write(
       `${JSON.stringify(
         {
@@ -168,13 +172,25 @@ async function main() {
           frame: started.screen,
           actions_per_sample: options.actions,
           iterations: options.iterations,
-          p50_ms: percentile(totals, 0.5),
-          p95_ms: percentile(totals, 0.95),
-          min_ms: Math.min(...totals),
-          max_ms: Math.max(...totals),
+          warmup: options.warmup,
+          frame_format: options.frameFormat,
+          wait_for_change_ms: options.waitMs,
+          stable_ms: options.stableMs,
+          p50_ms: server.p50_ms,
+          p95_ms: server.p95_ms,
+          min_ms: server.min_ms,
+          max_ms: server.max_ms,
+          client_round_trip: clientLatency,
+          observation,
+          by_transport,
           samples: samples.map((sample) => ({
             elapsed_ms: sample.elapsed_ms,
+            round_trip_ms: sample.round_trip_ms,
             changed: sample.changed,
+            change_reason: sample.change_reason,
+            stable: sample.stable,
+            timed_out: sample.timed_out,
+            wait_elapsed_ms: sample.wait_elapsed_ms,
             input_transport: sample.input_transport,
             input_fallback_reason: sample.input_fallback_reason,
             frame_transport: sample.frame_transport,

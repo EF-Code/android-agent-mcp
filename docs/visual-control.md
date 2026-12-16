@@ -51,7 +51,7 @@ With one authorized device and a non-sensitive app in the foreground, run:
 npm run benchmark:visual -- --iterations 10
 ```
 
-The benchmark uses reversible volume keys, performs an unmeasured warmup, and prints p50/p95 action-to-frame latency plus phase timings. It does not measure model vision or reasoning. Use one action per sample to approximate a chess swipe, or the default two-action batch to approximate source/destination taps:
+The benchmark uses reversible volume keys, performs an unmeasured warmup, and prints server p50/p95 and phase timings alongside the monotonic host MCP round trip, grouped by input and frame transport. The host round trip ends after the client receives the response; it includes transport and image delivery, not model vision or reasoning. Samples keep change, stability, and timeout outcomes, so a quick response with unchanged or incomparable pixels is not confused with confirmed action. A changed frame hash alone is not semantic confirmation. Use one action per sample to approximate a chess swipe, or the default two-action batch to approximate source/destination taps:
 
 ```sh
 npm run benchmark:visual -- --iterations 10 --actions 1
