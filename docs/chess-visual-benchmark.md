@@ -38,3 +38,11 @@ Two observations narrow the next experiment:
 
 - The video session exposed the primary display and a second display in all 32 focus probes. The existing strictly single-display parser rejects this shape and takes its slower fallback. Preserve the guard: benchmark a current, authoritative focused-window query in the multi-display case rather than trusting a cached result or assuming display 0 is focused.
 - H.264 packet receipt to decoded frame took at most 1.57 ms p95 across the four live replays; decoded frame to verified board took at most 1.83 ms p95. Most of the additional wait occurs before the relevant encoded frame reaches the host. Scrcpy's board crop narrows encoding, but [its capture implementation](https://github.com/Genymobile/scrcpy/blob/v4.1/server/src/main/java/com/genymobile/scrcpy/video/ScreenCapture.java) still feeds the full display to an on-device OpenGL filter. Board-only encoding does not eliminate the virtual display or that rendering work.
+
+## Shadow focus and frame arrival
+
+This experiment follows the [Skydive design](https://openai.com/index/meet-skydive/) at the harness level: continuous observation, independent input and video measurements, and policy enforcement on the action path. It does not use the Skydive model or protocol.
+
+With video running, eight read-only samples per live mode compare the Android input dispatcher's globally focused display/window with Window Manager focus. A Window Manager read on each side screens out visible focus transitions; an unparseable or absent candidate is an abstention, not a match. Both query timings include the same host ADB transport. They are not timings of a production fast path. The candidate never allows, denies, or dispatches input, and the launcher denial check remains in place. The report records eligibility, agreement, disagreement, and timings without storing raw focus dumps.
+
+For each visually verified move, the replay now records host dispatch to arrival of the matching H.264 packet separately from packet-to-decode and decode-to-verification. The host packet timestamp does not distinguish device rendering, encoding, and transport. The acceptance gate remains p95 under 50 ms for the MCP response and verified pixels together, with every move independently confirmed by the fixture.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { calibrate, geometry, initialBoard, nextBoard } from './visual-board.mjs';
+import { dispatcherFocus, measureShadowFocus, windowComponent } from './shadow-focus.mjs';
 import { LatestBoardFrame } from './visual-stream.mjs';
 
 const g = { x: 0, y: 0, width: 384, height: 384, pitch: 48 };
@@ -76,4 +77,32 @@ test('coalesces completed frames to the newest one with no verifier queue', asyn
   for (const id of [1, 2, 3]) latest.set({ id, luma: Buffer.alloc(1) });
   assert.equal((await wait).id, 3);
   assert.deepEqual(probing, [3]);
+});
+
+test('shadow focus resolves the globally selected display rather than display zero', () => {
+  const dump = `FocusedDisplayId: 8
+FocusedWindows:
+  displayId=0, name='me.efcode.chessbench/.Main'
+  displayId=8, name='com.example.other/.View'`;
+  assert.deepEqual(dispatcherFocus(dump), {
+    displayId: 8,
+    component: 'com.example.other/com.example.other.View',
+  });
+  assert.equal(dispatcherFocus(dump.replace('FocusedDisplayId: 8', 'FocusedDisplayId: 7')), null);
+  assert.equal(dispatcherFocus(dump.replace('FocusedDisplayId: 8', '')), null);
+  assert.equal(dispatcherFocus(dump + "\n  displayId=8, name='com.example.other/.View'"), null);
+  assert.equal(dispatcherFocus(dump.replace('com.example.other/.View', 'System dialog')), null);
+  assert.equal(windowComponent('mCurrentFocus=Window{1a u0 com.example.other/.View}'),
+    'com.example.other/com.example.other.View');
+});
+
+test('shadow samples distinguish stable disagreement, abstention, and focus transitions', async () => {
+  const first = 'mCurrentFocus=Window{2b u0 me.efcode.chessbench/.Main}';
+  const second = 'mCurrentFocus=Window{1a u0 com.example.other/.View}';
+  const candidate = "FocusedDisplayId: 8\nFocusedWindows:\n  displayId=8, name='com.example.other/.View'";
+  const replies = [first, candidate, first, candidate, second, 'FocusedWindows: <none>', second];
+  const samples = await measureShadowFocus(async () => replies.shift(), 3);
+  assert.deepEqual(samples.map((s) => [s.stableReference, s.eligible, s.agrees]),
+    [[true, true, false], [false, true, null], [true, false, null]]);
+  assert.equal(replies.length, 0);
 });

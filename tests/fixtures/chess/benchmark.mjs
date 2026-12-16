@@ -9,6 +9,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 import { calibrate, geometry, initialBoard, nextBoard } from './visual-board.mjs';
 import { startVisualStream } from './visual-stream.mjs';
+import { measureShadowFocus } from './shadow-focus.mjs';
 
 const pkg = 'me.efcode.chessbench';
 const serial = process.env.ANDROID_SERIAL;
@@ -211,7 +212,22 @@ try {
         shapes.add(JSON.stringify({ displayIds: displays, focusRecords: focused.length,
           fixtureFocused: focused.some((l) => l.includes(pkg + '/')) }));
       }
-      liveFocusDiagnostic = { ...stats(probes), shapes: [...shapes].map(JSON.parse) };
+      const shadow = await measureShadowFocus(adb);
+      liveFocusDiagnostic = {
+        ...stats(probes),
+        shapes: [...shapes].map(JSON.parse),
+        shadow: {
+          dispatcher: stats(shadow.map((sample) => sample.dispatcherMs)),
+          reference: stats(shadow.map((sample) => sample.referenceMs)),
+          stableReference: shadow.filter((sample) => sample.stableReference).length,
+          eligible: shadow.filter((sample) => sample.eligible).length,
+          agreements: shadow.filter((sample) => sample.agrees === true).length,
+          disagreements: shadow.filter((sample) => sample.agrees === false).length,
+          transportErrors: shadow.filter((sample) => sample.transportError).length,
+          samples: shadow,
+        },
+      };
+      await writeFile(join(out, mode + '-focus.json'), JSON.stringify(liveFocusDiagnostic, null, 2));
     }
     // Clear only the disposable emulator's log before each replay.
     await adb(['logcat', '-c']);
@@ -263,6 +279,7 @@ try {
         captureMark = visual.pts;
         verifiedMoves.push({
           move, frame: visual.id, frameCandidates: visual.inspected,
+          dispatchToPacketMs: visual.packetAt - requestedAt,
           packetToDecodeMs: visual.decodedAt - visual.packetAt,
           decodeToVerificationMs: visual.verifiedAt - visual.decodedAt,
           dispatchToVerifiedMs: visual.verifiedAt - requestedAt,
@@ -314,6 +331,7 @@ try {
       visualCapture: live ? (deviceCrop ? 'device-board-crop' : 'full-display') : null,
       dispatchedToVerifiedFrame: live ? stats(verifiedMoves.map((m) => m.dispatchToVerifiedMs)) : null,
       visualStageTimings: live ? {
+        dispatchToVerifiedFramePacket: stats(verifiedMoves.map((m) => m.dispatchToPacketMs)),
         packetToDecodedFrame: stats(verifiedMoves.map((m) => m.packetToDecodeMs)),
         decodedFrameToVerified: stats(verifiedMoves.map((m) => m.decodeToVerificationMs)),
         additionalWaitAfterMcpResponse: stats(verifiedMoves.map((m, i) => Math.max(0, m.dispatchToVerifiedMs - moves[i]))),
