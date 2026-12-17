@@ -1,0 +1,58 @@
+name: Emulator smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/emulator-smoke]
+  pull_request:
+    paths:
+      - '.github/workflows/emulator-smoke.yml'
+      - 'tests/fixtures/emulator/**'
+      - 'src/**'
+      - 'package*.json'
+
+permissions:
+  contents: read
+
+jobs:
+  packed-mcp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install and build packed MCP binary
+        run: npm ci && npm run build
+      - name: Build signed reference and defective APKs
+        run: bash tests/fixtures/emulator/build-fixtures.sh
+      - name: Enable KVM on the disposable hosted runner
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Boot AOSP and exercise the packed MCP over stdio
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: bash tests/fixtures/emulator/run-demo.sh
+      - name: Upload synthetic fixture evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: emulator-evidence-api-${{ matrix.api }}
+          path: ${{ runner.temp }}/android-mcp-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
