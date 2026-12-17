@@ -1,0 +1,3 @@
+# Replay latency markers
+
+Run the chess input workflow on this branch. In the artifact's report JSON, hostTrace uses the benchmark process's monotonic milliseconds and fixtureTrace uses Android's elapsedRealtimeNanos, with rows joined by ply. Match the packet to visual evidence by its scrcpy PTS, not by comparing clocks. The frame-commit marker is a View renderer callback, not physical presentation or proof that the virtual display received it. Frame callbacks can be absent or coalesced; neither they nor input acknowledgments replace the expected-board pixel test. No timing from this instrumented fixture should be assigned to a production guard or encoder stage that was not measured.

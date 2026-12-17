@@ -94,6 +94,7 @@ public final class MainActivity extends Activity {
         long now = SystemClock.elapsedRealtime();
         deadline(now);
         if (!active) return;
+        int acceptedPly = 0;
         String move = GameLine.MOVES[ply];
         int from = index(move.charAt(0), move.charAt(1));
         int to = index(move.charAt(2), move.charAt(3));
@@ -108,6 +109,8 @@ public final class MainActivity extends Activity {
             selected = -1;
             last = move;
             ply++;
+            acceptedPly = ply;
+            trace(acceptedPly, "accepted");
             turnStarted = now;
             Log.i(TAG, "MOVE " + ply + " " + move + " " + now + " " + spent
                 + " " + remaining[0] + " " + remaining[1]);
@@ -119,7 +122,18 @@ public final class MainActivity extends Activity {
             Log.i(TAG, "REJECT " + (ply + 1) + " " + i);
             selected = -1;
         }
+        if (acceptedPly != 0 && android.os.Build.VERSION.SDK_INT >= 29
+                && status.isHardwareAccelerated()) {
+            final int committedPly = acceptedPly;
+            status.getViewTreeObserver().registerFrameCommitCallback(
+                () -> trace(committedPly, "frameCommitted"));
+        }
         render();
+        if (acceptedPly != 0) trace(acceptedPly, "renderSubmitted");
+    }
+
+    private void trace(int moveIndex, String event) {
+        Log.i(TAG, "TRACE " + moveIndex + " " + event + " " + SystemClock.elapsedRealtimeNanos());
     }
 
     private void render() {

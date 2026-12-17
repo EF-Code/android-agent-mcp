@@ -128,6 +128,7 @@ try {
     const deviceCrop = mode.includes('-crop');
     let verifyFrame, frameMark = 0, captureMark = -1n;
     const verifiedMoves = [];
+    const hostTrace = [];
     const calls = [], moves = [], visualTimings = [], appReceipts = [], foregroundCheck = [];
     await call('app_stop', { package_name: pkg });
     await call('app_launch', { package_name: pkg });
@@ -252,6 +253,7 @@ try {
         : null;
       // Attach immediately to prevent an unhandled rejection if MCP errors first.
       void confirmation?.catch(() => undefined);
+      const inputStartAt = performance.now();
       await timed(moves, async () => {
         if (mode === 'mcp-visual') {
           const info = await timed(calls, () => call('visual_control_action', {
@@ -272,6 +274,7 @@ try {
           }
         }
       });
+      const inputResponseAt = performance.now();
       const visual = await confirmation;
       if (visual) {
         assert.ok(visual.id > after && visual.pts > previousCapture && visual.packetAt >= requestedAt);
@@ -289,6 +292,10 @@ try {
       const applied = await receipt.receive(index + 1);
       assert.equal(applied.move, move);
       appReceipts.push(applied.receivedAt - requestedAt);
+      hostTrace.push({ ply: index + 1, move, dispatchAt: requestedAt, inputStartAt,
+        inputResponseAt, receiptAt: applied.receivedAt, packetAt: visual?.packetAt ?? null,
+        decodeAt: visual?.decodedAt ?? null, verifiedAt: visual?.verifiedAt ?? null,
+        packetPts: visual?.pts?.toString() ?? null });
     }
     await stream?.close();
     stream = undefined;
@@ -339,6 +346,10 @@ try {
       hostResponseAndVerifiedFrame: live
         ? stats(verifiedMoves.map((m, i) => Math.max(m.dispatchToVerifiedMs, moves[i]))) : null,
       samples: {
+        hostTrace,
+        fixtureTrace: [...logs.matchAll(/^TRACE (\d+) (\w+) (\d+)$/gmu)].map((m) => ({
+          ply: Number(m[1]), event: m[2], elapsedRealtimeNanos: m[3],
+        })),
         verifiedMoves,
         hostCallsMs: calls, hostMovesMs: moves, visualTimings, appReceipts, foregroundCheck,
         deviceTurnsMs: accepted.map((m) => Number(m[4])),
