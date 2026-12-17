@@ -43,27 +43,40 @@ function parseComponent(output: string): ForegroundApp {
 export class AdbForeground {
   constructor(private readonly adb: AdbClient) {}
 
-  async read(serial: string, options: { preferSingleDisplay?: boolean } = {}): Promise<ForegroundApp> {
+  async read(serial: string, options: { preferSingleDisplay?: boolean; trace?: (stage: string, ms: number) => void } = {}): Promise<ForegroundApp> {
+    let stageStart = options.trace ? performance.now() : 0;
     if (options.preferSingleDisplay === true) {
       const focus = await this.adb.text(
         this.adb.shell(serial, ['sh', '-c', DISPLAY_FOCUS_SCRIPT], { maxOutputBytes: 16_000 }),
       );
+      options.trace?.('fallbackDisplayQueryMs', performance.now() - stageStart);
+      stageStart = options.trace ? performance.now() : 0;
       const fast = parseSingleDisplayFocus(focus);
+      options.trace?.('fallbackDisplayParseMs', performance.now() - stageStart);
       if (fast !== null) return fast;
     }
     // Filter on-device before crossing the ADB transport. OEM window dumps can
     // exceed hundreds of KiB even though the focused component is one line.
+    stageStart = options.trace ? performance.now() : 0;
     const windows = await this.adb.text(
       this.adb.shell(serial, ['sh', '-c', FOCUSED_WINDOW_SCRIPT], {
         maxOutputBytes: 16_000,
       }),
     );
+    options.trace?.('windowsQueryMs', performance.now() - stageStart);
+    stageStart = options.trace ? performance.now() : 0;
     const parsed = parseComponent(windows);
+    options.trace?.('windowsParseMs', performance.now() - stageStart);
     if (parsed.packageName !== null) return parsed;
+    stageStart = options.trace ? performance.now() : 0;
     const activity = await this.adb.text(
       this.adb.shell(serial, ['dumpsys', 'activity', 'activities'], { maxOutputBytes: 1_000_000 }),
     );
-    return parseComponent(activity);
+    options.trace?.('activityQueryMs', performance.now() - stageStart);
+    stageStart = options.trace ? performance.now() : 0;
+    const result = parseComponent(activity);
+    options.trace?.('activityParseMs', performance.now() - stageStart);
+    return result;
   }
 }
 

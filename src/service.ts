@@ -1011,6 +1011,7 @@ export class AndroidDeviceService {
   }): Promise<ActionObservation> {
     const profile = process.env.ANDROID_AGENT_MCP_BENCHMARK_TRACE === '1' && options.inputTransport === 'scrcpy';
     const entered = profile ? performance.now() : 0;
+    const trace: Record<string, number> = {};
     let guardMs = 0, writeMs = 0, guardStart = 0;
     const serial = await this.selectedSerial({ checkConnection: false });
     const [, geometry] = await Promise.all([
@@ -1058,9 +1059,17 @@ export class AndroidDeviceService {
       // already have been injected. Check the live foreground again after startup.
       guardStart = profile ? performance.now() : 0;
       const liveFocus = await this.directControl.readLiveDisplayFocus(serial);
-      const foreground = (liveFocus === null ? null : parseSingleDisplayFocus(liveFocus)) ??
-        (await this.foreground.read(serial, { preferSingleDisplay: true }));
+      const parseStart = profile ? performance.now() : 0;
+      if (profile) trace.nativeDisplayQueryMs = parseStart - guardStart;
+      const parsed = liveFocus === null ? null : parseSingleDisplayFocus(liveFocus);
+      if (profile) trace.nativeDisplayParseMs = performance.now() - parseStart;
+      const foreground = parsed ?? (await this.foreground.read(serial, {
+        preferSingleDisplay: true,
+        ...(profile ? { trace: (stage: string, ms: number) => { trace[stage] = ms; } } : {}),
+      }));
+      const policyStart = profile ? performance.now() : 0;
       this.policy.assertForegroundAllowed(foreground, 'screen input sequence before direct action');
+      if (profile) trace.policyMs = performance.now() - policyStart;
       const writeStart = profile ? performance.now() : 0;
       if (profile) guardMs = writeStart - guardStart;
       await this.directControl.sequence(
@@ -1079,7 +1088,7 @@ export class AndroidDeviceService {
     const after = options.verifyChange ? await this.captureUi() : null;
     const afterPixelSha256 = options.verifyPixels === true ? await this.pixelDigest(serial) : null;
     if (profile) process.stderr.write('CHESS_STAGE ' + JSON.stringify({
-      preGuardMs: guardStart - entered, guardMs, writeMs,
+      preGuardMs: guardStart - entered, guardMs, writeMs, ...trace,
       afterWriteMs: performance.now() - entered - (guardStart - entered) - guardMs - writeMs,
     }) + '\n');
     return { before, after, beforePixelSha256, afterPixelSha256 };
