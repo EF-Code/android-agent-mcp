@@ -10,7 +10,38 @@ export ANDROID_SERIAL="${entry%:device}"
 apk="$RUNNER_TEMP/markor.apk"
 export MARKOR_APK_SHA256
 MARKOR_APK_SHA256=$(sha256sum "$apk" | cut -d' ' -f1)
-adb install "$apk"
+if [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37 ]]; then
+  # The Android 17 image can report boot complete while Android services restart.
+  deadline=$((SECONDS + 120))
+  stable=0
+  until (( stable >= 3 )); do
+    current_user=$(adb shell cmd activity get-current-user 2>/dev/null | tr -d '\r' || true)
+    provisioned=$(adb shell settings get global device_provisioned 2>/dev/null | tr -d '\r' || true)
+    if [[ "$current_user" = 0 && "$provisioned" =~ ^[01]$ ]] &&
+        adb shell cmd package path android 2>/dev/null | grep -q "^package:"; then
+      stable=$((stable + 1))
+    else
+      stable=0
+    fi
+    if (( SECONDS >= deadline )); then
+      adb logcat -b system -d -t 400 > "$RUNNER_TEMP/markor-evidence/android-boot-log.txt" || true
+      echo "Android 17 framework services never became ready." >&2
+      exit 1
+    fi
+    sleep 3
+  done
+  for attempt in 1 2 3 4; do
+    if output=$(adb install "$apk" 2>&1); then printf '%s\n' "$output"; break; fi
+    printf '%s\n' "$output" >&2
+    if (( attempt == 4 )) || ! grep -Eq 'Broken pipe|before system providers are installed|Can.t find service: package|DeadObjectException' <<< "$output"; then
+      adb logcat -b system -d -t 400 > "$RUNNER_TEMP/markor-evidence/android-install-log.txt" || true
+      exit 1
+    fi
+    sleep 5
+  done
+else
+  adb install "$apk"
+fi
 adb shell dumpsys package net.gsantner.markor | grep 'versionCode=164 '
 # Set only Markor's documented file access on this empty API 30+ test device.
 adb shell appops set --uid net.gsantner.markor MANAGE_EXTERNAL_STORAGE allow

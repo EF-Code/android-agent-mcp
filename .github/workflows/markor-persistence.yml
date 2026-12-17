@@ -3,7 +3,7 @@ name: Markor note persistence
 on:
   workflow_dispatch:
   push:
-    branches: [test/markor-persistence]
+    branches: [test/markor-persistence, test/markor-android-compatibility]
 
 permissions:
   contents: read
@@ -16,7 +16,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 35]
+        include:
+          - { api: 31, sdk: '31', target: default }
+          - { api: 32, sdk: '32', target: default }
+          - { api: 33, sdk: '33', target: default }
+          - { api: 34, sdk: '34', target: default }
+          - { api: 36, sdk: '36', target: google_apis }
+          - { api: 37, sdk: '37.0', target: google_apis }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -41,14 +47,38 @@ jobs:
           test -c /dev/kvm
           sudo chown "$(id -u):$(id -g)" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
+      - name: Pin command-line tools for Android 17 AVD metadata
+        if: matrix.api == 37
+        shell: bash
+        run: |
+          sdk_tools="$ANDROID_HOME/cmdline-tools"
+          "$sdk_tools/latest/bin/sdkmanager" --install 'cmdline-tools;22.0'
+          "$sdk_tools/22.0/bin/sdkmanager" --version
+          # The pinned emulator action prepends the SDK's 'latest' alias.
+          mv "$sdk_tools/latest" "$sdk_tools/runner-default"
+          ln -s 22.0 "$sdk_tools/latest"
+          echo "$sdk_tools/latest/bin" >> "$GITHUB_PATH"
       - name: Install Markor and run note persistence through MCP
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: ${{ matrix.api }}
-          target: default
+          api-level: ${{ matrix.sdk }}
+          target: ${{ matrix.target }}
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-options: -no-window -gpu ${{ matrix.api == 37 && 'software' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim -no-metrics
           arch: x86_64
+          # Older AVD tools write target=android-0 for SDK releases with a minor version.
+          pre-emulator-launch-script: |
+            if [ '${{ matrix.api }}' = 37 ]; then grep -Fx 'target=android-37.0' "$ANDROID_AVD_HOME/test.ini"; fi
           disable-animations: true
-          script: bash tests/fixtures/markor/run.sh
+          script: |
+            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = '${{ matrix.api }}'
+            mkdir -p "$RUNNER_TEMP/markor-evidence"
+            adb shell df -h /data | tee "$RUNNER_TEMP/markor-evidence/emulator-data-free.txt"
+            adb shell getprop ro.build.fingerprint > "$RUNNER_TEMP/markor-evidence/build-fingerprint.txt"
+            adb shell getconf PAGESIZE > "$RUNNER_TEMP/markor-evidence/page-size.txt"
+            timeout 60 sh -c 'until adb shell cmd package path android | grep -q "^package:"; do sleep 2; done'
+            if ! bash tests/fixtures/markor/run.sh; then adb logcat -b crash -d > "$RUNNER_TEMP/markor-evidence/android-crash-log.txt"; exit 1; fi
       - name: Upload Markor test evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
