@@ -8,11 +8,11 @@ The same game runs through four paths: individual ADB taps, individual MCP taps,
 
 [Run 48737219263](https://github.com/EF-Code/android-agent-mcp/actions/runs/48737219263), Android 15/API 35 x86_64 AOSP emulator on a GitHub-hosted Ubuntu 24.04 runner. The packaged MCP server was v0.7.0 at `d20fab79b79c`. Each path accepted all 45 plies (90 taps) without rejects or retries.
 
-| Path | Median host time per move | p95 host time per move | Time on game clock |
-| --- | ---: | ---: | ---: |
-| adb-taps | 43.16 ms | 47.24 ms | 1.993 s |
-| mcp-taps | 134.09 ms | 146.89 ms | 6.127 s |
-| mcp-batch | 84.10 ms | 103.91 ms | 3.916 s |
-| mcp-visual | 204.77 ms | 222.25 ms | 9.191 s |
+| Path       | Median host time per move | p95 host time per move | Time on game clock |
+| ---------- | ------------------------: | ---------------------: | -----------------: |
+| adb-taps   |                  43.16 ms |               47.24 ms |            1.993 s |
+| mcp-taps   |                 134.09 ms |              146.89 ms |            6.127 s |
+| mcp-batch  |                  84.10 ms |              103.91 ms |            3.916 s |
+| mcp-visual |                 204.77 ms |              222.25 ms |            9.191 s |
 
 Single-tap host latency was 21.08 ms median / 25.61 ms p95 for ADB and 66.21 ms median / 79.12 ms p95 for MCP. Batching two taps cut median MCP move latency by about 37%. The visual path used ADB for both input and frame retrieval. Its 204.77 ms median includes returning a frame, whereas the median between Android recording the source tap and accepting the move was 13 ms. Neither number includes vision inference or choosing a move. Raw timing samples, event logs, and final board images are available in the workflow artifact during its retention window.

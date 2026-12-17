@@ -11,12 +11,19 @@ const serial = process.env.ANDROID_SERIAL;
 const out = process.env.CHESS_EVIDENCE;
 assert.match(serial ?? '', /^emulator-\d+$/u);
 assert.ok(out && process.env.MCP_EMULATOR_BIN);
-const line = (await readFile(new URL('./immortal.uci', import.meta.url), 'utf8')).trim().split(/\s+/u);
+const line = (await readFile(new URL('./immortal.uci', import.meta.url), 'utf8'))
+  .trim()
+  .split(/\s+/u);
 assert.equal(line.length, 45);
 const exec = promisify(execFile);
-const adb = async (args, encoding = 'utf8') => (await exec('adb', ['-s', serial, ...args], {
-  encoding, timeout: 15_000, maxBuffer: 4_000_000,
-})).stdout;
+const adb = async (args, encoding = 'utf8') =>
+  (
+    await exec('adb', ['-s', serial, ...args], {
+      encoding,
+      timeout: 15_000,
+      maxBuffer: 4_000_000,
+    })
+  ).stdout;
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [process.env.MCP_EMULATOR_BIN],
@@ -75,7 +82,9 @@ try {
   await call('device_select', { serial });
   report.mcpVersion = client.getServerVersion()?.version;
   for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-visual']) {
-    const calls = [], moves = [], visualTimings = [];
+    const calls = [],
+      moves = [],
+      visualTimings = [];
     await call('app_stop', { package_name: pkg });
     await call('app_launch', { package_name: pkg });
     const board = await call('ui_dump');
@@ -84,36 +93,66 @@ try {
     for (const file of 'abcdefgh') {
       for (const rank of '12345678') {
         const square = file + rank;
-        squares.set(square, point(board, (n) => n.contentDescription === 'square ' + square));
+        squares.set(
+          square,
+          point(board, (n) => n.contentDescription === 'square ' + square),
+        );
       }
     }
     const start = point(board, (n) => n.contentDescription === 'Start chess benchmark');
     let sid;
     if (mode === 'mcp-visual') {
-      sid = (await call('visual_control_start', {
-        coordinate_space: 'device_pixels', frame_format: 'jpeg',
-      }, true)).session_id;
+      sid = (
+        await call(
+          'visual_control_start',
+          {
+            coordinate_space: 'device_pixels',
+            frame_format: 'jpeg',
+          },
+          true,
+        )
+      ).session_id;
     }
     // Clear only the disposable emulator's log before each replay.
     await adb(['logcat', '-c']);
     await rawTap(start);
     for (const move of line) {
-      const a = squares.get(move.slice(0, 2)), b = squares.get(move.slice(2, 4));
+      const a = squares.get(move.slice(0, 2)),
+        b = squares.get(move.slice(2, 4));
       const actions = [a, b].map((p) => ({ type: 'tap', ...p }));
       await timed(moves, async () => {
         if (mode === 'mcp-visual') {
-          const info = await timed(calls, () => call('visual_control_action', {
-            session_id: sid, actions, inter_action_delay_ms: 0, settle_ms: 0,
-            wait_for_change_ms: 0, stable_ms: 0,
-          }, true));
-          visualTimings.push({ input: info.input_transport, frame: info.frame_transport, timingMs: info.timing_ms });
+          const info = await timed(calls, () =>
+            call(
+              'visual_control_action',
+              {
+                session_id: sid,
+                actions,
+                inter_action_delay_ms: 0,
+                settle_ms: 0,
+                wait_for_change_ms: 0,
+                stable_ms: 0,
+              },
+              true,
+            ),
+          );
+          visualTimings.push({
+            input: info.input_transport,
+            frame: info.frame_transport,
+            timingMs: info.timing_ms,
+          });
         } else if (mode === 'mcp-batch') {
-          await timed(calls, () => call('screen_input_sequence', {
-            actions, inter_action_delay_ms: 0, settle_ms: 0, verify_change: false,
-          }));
+          await timed(calls, () =>
+            call('screen_input_sequence', {
+              actions,
+              inter_action_delay_ms: 0,
+              settle_ms: 0,
+              verify_change: false,
+            }),
+          );
         } else {
           for (const p of [a, b]) {
-            await timed(calls, () => mode === 'adb-taps' ? rawTap(p) : call('screen_tap', p));
+            await timed(calls, () => (mode === 'adb-taps' ? rawTap(p) : call('screen_tap', p)));
           }
         }
       });
@@ -126,7 +165,10 @@ try {
     assert.ok(started > 0);
     const selected = [...logs.matchAll(/^SELECT (\d+) (\d+)\s*$/gmu)];
     const accepted = [...logs.matchAll(/^MOVE (\d+) (\w+) (\d+) (\d+) (\d+) (\d+)\s*$/gmu)];
-    assert.deepEqual(accepted.map((m) => m[2]), line);
+    assert.deepEqual(
+      accepted.map((m) => m[2]),
+      line,
+    );
     assert.equal(selected.length, line.length);
     accepted.forEach((m, i) => {
       assert.equal(Number(m[1]), i + 1);
@@ -138,28 +180,43 @@ try {
     assert.ok(finalUi.nodes.some((n) => n.text?.includes('1-0 checkmate')));
     await writeFile(join(out, mode + '.png'), await adb(['exec-out', 'screencap', '-p'], 'buffer'));
     const result = {
-      mode, completedPlies: accepted.length, rejectedTaps: 0,
+      mode,
+      completedPlies: accepted.length,
+      rejectedTaps: 0,
       hostSingleTap: mode.endsWith('-taps') ? stats(calls) : null,
       hostTwoTapMove: stats(moves),
-      deviceFromTapToAcceptedMove: stats(accepted.map((m, i) => Number(m[3]) - Number(selected[i][2]))),
+      deviceFromTapToAcceptedMove: stats(
+        accepted.map((m, i) => Number(m[3]) - Number(selected[i][2])),
+      ),
       elapsedClockMs: Number(final[3]) - started,
       whiteRemainingMs: Number(final[5]),
       blackRemainingMs: Number(final[6]),
       visualTransports: [...new Set(visualTimings.map((m) => m.input + '/' + m.frame))],
       samples: {
-        hostCallsMs: calls, hostMovesMs: moves, visualTimings,
+        hostCallsMs: calls,
+        hostMovesMs: moves,
+        visualTimings,
         deviceTurnsMs: accepted.map((m) => Number(m[4])),
       },
     };
-    assert.equal(result.elapsedClockMs + result.whiteRemainingMs + result.blackRemainingMs, 600_000);
+    assert.equal(
+      result.elapsedClockMs + result.whiteRemainingMs + result.blackRemainingMs,
+      600_000,
+    );
     report.games.push(result);
     console.log(JSON.stringify({ ...result, samples: undefined }));
   }
 } catch (error) {
   report.failedMode = mode;
   report.error = String(error);
-  await writeFile(join(out, 'failure-log.txt'), await adb(['logcat', '-d', '-v', 'raw', '-s', 'ChessInputBench:I']).catch(String));
-  await writeFile(join(out, 'failure-ui.json'), JSON.stringify(await call('ui_dump').catch(String), null, 2));
+  await writeFile(
+    join(out, 'failure-log.txt'),
+    await adb(['logcat', '-d', '-v', 'raw', '-s', 'ChessInputBench:I']).catch(String),
+  );
+  await writeFile(
+    join(out, 'failure-ui.json'),
+    JSON.stringify(await call('ui_dump').catch(String), null, 2),
+  );
   throw error;
 } finally {
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
