@@ -3,7 +3,7 @@ name: Chess visual feedback benchmark
 on:
   workflow_dispatch:
   push:
-    branches: [test/chess-guard-timing]
+    branches: [test/chess-shadow-foreground]
 
 permissions:
   contents: read

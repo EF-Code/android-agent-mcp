@@ -115,6 +115,38 @@ const report = {
   games: [],
 };
 let mode, receipt, stream;
+const shadow = [];
+function candidate(raw) {
+  const displays = [...raw.matchAll(/^\s*Display:\s+mDisplayId=(\d+)\b/gmu)];
+  const focus = [...raw.matchAll(/^\s*mCurrentFocus=(.*)$/gmu)];
+  if (displays.length !== 1 || displays[0][1] !== '0' || focus.length !== 1) return null;
+  const m = /^Window\{[^}]*\s([A-Za-z0-9_.$]+)\/[A-Za-z0-9_.$]+\}$/u.exec(focus[0][1].trim());
+  return m?.[1] ?? null;
+}
+assert.equal(candidate('Display: mDisplayId=0\nmCurrentFocus=Window{aa u0 me.fixture/.Main}'), 'me.fixture');
+assert.equal(candidate('Display: mDisplayId=0\nmCurrentFocus=null'), null);
+assert.equal(candidate('Display: mDisplayId=0\nDisplay: mDisplayId=2\nmCurrentFocus=Window{aa u0 me.fixture/.Main}'), null);
+assert.equal(candidate('Display: mDisplayId=0\nmCurrentFocus=Window{aa u0 me.fixture/.Main}\nmCurrentFocus=null'), null);
+async function measureShadow(label, n) {
+  for (let i = 0; i < n; i++) {
+    const referenceStart = performance.now();
+    const before = (await call('ui_dump').catch(() => null))?.foreground?.packageName ?? null;
+    const start = performance.now();
+    const raw = await adb([
+      'shell', 'sh', '-c', '\'dumpsys window displays | grep -E "mDisplayId=|mCurrentFocus=" || true\'',
+    ]);
+    const observed = candidate(raw);
+    const candidateMs = performance.now() - start;
+    const end = performance.now();
+    const after = (await call('ui_dump').catch(() => null))?.foreground?.packageName ?? null;
+    const stable = before !== null && before === after && label !== 'transition';
+    const comparison = !stable || observed === null ? 'abstain' : observed === before ? 'agree' : 'mismatch';
+    // Fail closed in the shadow classification; this does not dispatch or authorize anything.
+    shadow.push({ label, candidateMs, referenceBeforeMs: start - referenceStart,
+      referenceAfterMs: performance.now() - end, stable, comparison,
+      candidatePresent: observed !== null, candidateFixture: observed === pkg, wouldMatchFixture: comparison === 'agree' && observed === pkg });
+  }
+}
 try {
   await client.connect(transport);
   const devices = await call('device_list');
@@ -232,6 +264,7 @@ try {
       };
       await writeFile(join(out, mode + '-focus.json'), JSON.stringify(liveFocusDiagnostic, null, 2));
     }
+    await measureShadow(live ? 'mirrored' : 'single-display', 5);
     // Clear only the disposable emulator's log before each replay.
     await adb(['logcat', '-c']);
     receipt = watchMoves();
@@ -367,7 +400,13 @@ try {
     console.log(JSON.stringify({ ...result, samples: undefined }));
   }
   await call('app_stop', { package_name: pkg });
-  await adb(['shell', 'input', 'keyevent', 'HOME']);
+  const home = adb(['shell', 'input', 'keyevent', 'HOME']);
+  await Promise.all([home, measureShadow('transition', 1)]);
+  await measureShadow('launcher', 5);
+  report.focusShadow = shadow;
+  console.log(JSON.stringify({ focusShadow: shadow }));
+  assert.ok(shadow.filter((o) => o.label === 'mirrored' || o.label === 'launcher' || o.label === 'transition')
+    .every((o) => !o.wouldMatchFixture));
   const denied = await client.callTool({
     name: 'screen_input_sequence',
     arguments: { actions: [{ type: 'tap', x: 10, y: 10 }], input_transport: 'scrcpy' },
