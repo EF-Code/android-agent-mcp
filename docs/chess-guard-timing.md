@@ -12,3 +12,17 @@
 Per-ply full-minus-off guard intervals were +59.67/+71.75 ms (median/p95, first pair) and +59.29/+79.35 ms (second pair); paired write deltas were +0.01/+0.13 and +0.04/+0.19 ms. The measured input method's pre-guard work was at most 0.13 ms p95 and post-write work at most 0.03 ms p95. Host-client timings include transport, trace overhead and response handling.
 
 This localizes the measured video-on RPC overhead to the guarded preflight on this emulator, not the input write. That measured guard spans the live focus fetch, parsing, any fallback, and the allowlist decision; the comparison cannot assign the delta to a specific subprocess. The live video session also showed two focus records in the fixture diagnostic, which is ineligible for the existing strict single-display shortcut. Keep the guard in charge and measure its constituent queries or validate an authoritative multi-display read in shadow before proposing an input-path change. No live replay met 50 ms p95. [Artifact](https://github.com/EF-Code/android-agent-mcp/actions/runs/50014360271/artifacts/17097206053).
+
+## Follow-up: query-level split
+
+[Run 50018542639](https://github.com/EF-Code/android-agent-mcp/actions/runs/50018542639) repeated ABBA under duration-only query instrumentation. Video-off used only the native display query on all 90 moves. Full-display video triggered the CLI display, windows and activity queries on all 90 moves. No plies were rejected in either board replay; the launcher negative control was denied. Both live blocks verified all 45 plies, at 183.80 and 182.56 ms p95 from dispatch to both response and verified pixels.
+
+| Stage | Off A median / p95 | Full A median / p95 | Full B median / p95 | Off B median / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Native display query | 20.68 / 25.62 ms | 18.84 / 27.53 ms | 17.91 / 27.77 ms | 21.11 / 25.42 ms |
+| Fallback CLI display query | — | 25.83 / 34.14 ms | 24.85 / 32.43 ms | — |
+| Windows query | — | 29.17 / 43.82 ms | 30.99 / 41.30 ms | — |
+| Activity query | — | 17.18 / 28.80 ms | 17.45 / 28.94 ms | — |
+| Entire guard | 20.75 / 25.67 ms | 94.28 / 116.60 ms | 94.21 / 122.92 ms | 21.16 / 25.47 ms |
+
+Each parser and the policy assertion individually took at most 0.06 ms p95. Together with the earlier run, this indicates that extra queries dominate guard overhead on this emulator. These query timings include host-to-device transport and command work; their percentile values should not be added. The next safety-preserving experiment is an authoritative multi-display focused-window query evaluated in shadow against the unchanged guard, including launcher and genuinely ambiguous focus cases. [Raw board and host timing artifact](https://github.com/EF-Code/android-agent-mcp/actions/runs/50018542639/artifacts/17098592980); query timings are in the workflow logs.
