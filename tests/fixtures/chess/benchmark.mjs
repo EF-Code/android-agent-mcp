@@ -34,6 +34,7 @@ const transport = new StdioClientTransport({
     HOME: process.env.HOME ?? '',
     ANDROID_AGENT_MCP_ALLOWED_PACKAGES: pkg,
     ANDROID_AGENT_MCP_MIRROR_AUTO_START: 'false',
+    ANDROID_AGENT_MCP_BENCHMARK_TRACE: '1',
     ANDROID_AGENT_MCP_SCRCPY_SERVER_PATH: process.env.ANDROID_AGENT_MCP_SCRCPY_SERVER_PATH ?? '',
   },
 });
@@ -122,7 +123,8 @@ try {
   assert.equal(devices[0].authorized, true);
   await call('device_select', { serial });
   report.mcpVersion = client.getServerVersion()?.version;
-  for (mode of ['adb-taps', 'mcp-taps', 'mcp-batch', 'mcp-scrcpy', 'mcp-visual', 'mcp-scrcpy-live', 'mcp-scrcpy-live-crop', 'mcp-scrcpy-live-crop-repeat', 'mcp-scrcpy-live-repeat']) {
+  for (mode of ['mcp-scrcpy-off-a', 'mcp-scrcpy-live-a', 'mcp-scrcpy-live-b', 'mcp-scrcpy-off-b']) {
+    console.log('CHESS_TRACE_MODE ' + mode);
     const direct = mode.startsWith('mcp-scrcpy');
     const live = mode.startsWith('mcp-scrcpy-live');
     const deviceCrop = mode.includes('-crop');
@@ -148,7 +150,7 @@ try {
     const displayCheck = [];
     let displayMatches = 0;
     let liveFocusDiagnostic;
-    if (direct && !live) {
+    if (direct && !live && process.env.CHESS_PROBE_FOCUS === '1') {
       for (let i = 0; i < 30; i++) {
         await timed(foregroundCheck, async () => {
           const focus = await adb([

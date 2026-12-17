@@ -1009,6 +1009,9 @@ export class AndroidDeviceService {
     verifyPixels?: boolean;
     settleMs?: number;
   }): Promise<ActionObservation> {
+    const profile = process.env.ANDROID_AGENT_MCP_BENCHMARK_TRACE === '1' && options.inputTransport === 'scrcpy';
+    const entered = profile ? performance.now() : 0;
+    let guardMs = 0, writeMs = 0, guardStart = 0;
     const serial = await this.selectedSerial({ checkConnection: false });
     const [, geometry] = await Promise.all([
       options.inputTransport === 'scrcpy'
@@ -1053,16 +1056,20 @@ export class AndroidDeviceService {
       }
       // Never retry with a different transport after a direct write: a prefix may
       // already have been injected. Check the live foreground again after startup.
+      guardStart = profile ? performance.now() : 0;
       const liveFocus = await this.directControl.readLiveDisplayFocus(serial);
       const foreground = (liveFocus === null ? null : parseSingleDisplayFocus(liveFocus)) ??
         (await this.foreground.read(serial, { preferSingleDisplay: true }));
       this.policy.assertForegroundAllowed(foreground, 'screen input sequence before direct action');
+      const writeStart = profile ? performance.now() : 0;
+      if (profile) guardMs = writeStart - guardStart;
       await this.directControl.sequence(
         options.actions,
         geometry.width,
         geometry.height,
         options.interActionDelayMs ?? 0,
       );
+      if (profile) writeMs = performance.now() - writeStart;
     } else {
       if (options.verifyChange || options.verifyPixels === true)
         await this.requireAllowedForeground('screen input sequence before action', serial);
@@ -1071,6 +1078,10 @@ export class AndroidDeviceService {
     await this.stabilize(options.settleMs ?? (options.verifyChange ? STARTUP_WAIT_MS : 0));
     const after = options.verifyChange ? await this.captureUi() : null;
     const afterPixelSha256 = options.verifyPixels === true ? await this.pixelDigest(serial) : null;
+    if (profile) process.stderr.write('CHESS_STAGE ' + JSON.stringify({
+      preGuardMs: guardStart - entered, guardMs, writeMs,
+      afterWriteMs: performance.now() - entered - (guardStart - entered) - guardMs - writeMs,
+    }) + '\n');
     return { before, after, beforePixelSha256, afterPixelSha256 };
   }
 
